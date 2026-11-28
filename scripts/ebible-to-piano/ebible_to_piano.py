@@ -95,7 +95,10 @@ _MARKER_RE = re.compile(r"\\[a-zA-Z0-9]+\s*|\s*\\p\b")
 
 def _clean(text: str) -> str:
     """Strip USFM markers, footnotes/refs content, strong numbers, normalize whitespace."""
-    text = re.sub(r"\\f\s+\+.*?\\f\*", "", text, flags=re.S)  # footnotes completos
+    # footnotes completos — qualquer chamada (\f + ..., \f ° ..., \f n ...);
+    # precisa casar ANTES de qualquer outra regra, senão os \fr/\ft/\+w
+    # internos vazam para o texto ("35.10 ElohimGod", repro t_5582d47e)
+    text = re.sub(r"\\f\s+[^\\]*?(?:\\[+*]?[a-z]+\*?\s*[^\\]*?)*?\\f\*", "", text, flags=re.S)
     text = re.sub(r"\\f\s+[^\\]*(\\f\*)?", "", text)  # \f aberto sem fechar
     text = re.sub(r'\\x\s.*?(\\x\*|$)', "", text)  # cross-refs (bloco \x…\x*)
     text = re.sub(r"\\[a-z]+\*\s?", " ", text)  # marcadores de fechamento (\+add\* etc.)
