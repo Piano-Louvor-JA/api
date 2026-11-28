@@ -97,7 +97,9 @@ def _clean(text: str) -> str:
     """Strip USFM markers, footnotes/refs content, strong numbers, normalize whitespace."""
     text = re.sub(r"\\f\s+\+.*?\\f\*", "", text, flags=re.S)  # footnotes completos
     text = re.sub(r"\\f\s+[^\\]*(\\f\*)?", "", text)  # \f aberto sem fechar
-    text = re.sub(r"\\x\s+[^\\]*(\\x\*)?", "", text)  # cross-refs
+    text = re.sub(r'\\x\s.*?(\\x\*|$)', "", text)  # cross-refs (bloco \x…\x*)
+    text = re.sub(r"\\[a-z]+\*\s?", " ", text)  # marcadores de fechamento (\+add\* etc.)
+    text = re.sub(r"\\[+]add\s?", "", text)  # \+add inline (texto adicionado eBible)
     text = re.sub(r"\\bdit\s+\([^)]*\)\s*(\\bdit\*)?", "", text)  # refs parênteses
     # anotações eBible inline (repro t_5582d47e: en/es/fr com strong numbers)
     text = re.sub(r'\|strong="[^"]*"\*?', " ", text)  # |strong="H1234"*
@@ -179,7 +181,7 @@ def parse_usfm(raw: str) -> dict:
                 verse_num = num
                 buf = [text]
             continue
-        elif line.startswith("\\") and verse_num is not None and not line.startswith(("\\c ", "\\v ", "\\id ", "\\toc1 ", "\\toc2 ", "\\p ", "\\s ", "\\mt")):
+        elif line.startswith("\\") and verse_num is not None and not line.startswith(("\\c ", "\\v ", "\\id ", "\\toc1 ", "\\toc2 ", "\\p ", "\\s ", "\\mt", "\\r ")):
             buf.append(line)  # continuação de verso em nova linha (\it/\f etc.)
         elif line.startswith("\\"):
             continue  # outros marcadores: ignorar
