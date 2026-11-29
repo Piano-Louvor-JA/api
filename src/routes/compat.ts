@@ -653,6 +653,10 @@ export function sanitizeBibleChapter(
   for (const [verse, raw] of Object.entries(chapter)) {
     if (typeof raw !== "string") continue;
     const text = raw
+      // anotações Strong da fonte v1 (WEB en 100 / es 101):
+      // `palavra|strong="H1234"*` ou `palavra|strong="H1234"` — preserva a
+      // palavra e qualquer outro uso legítimo de `|` (repro 29/11/2026)
+      .replace(/\|strong="[^"]*"\*?/g, "")
       .replace(/<\/?J>/g, "")
       .replace(/\n {2}- {2}/g, "\n")
       .trim();
