@@ -4,8 +4,14 @@ import { sanitizeDiagnostics } from "../../src/v1/tickets/diagnostics.sanitize";
 
 describe("sanitizeDiagnostics (SPEC-B1.2 RF-01)", () => {
   it("preserva objeto simples e serializa", () => {
-    const out = sanitizeDiagnostics({ meta: { versao: "1.17.0" }, itens: [1, 2] });
-    expect(JSON.parse(out)).toEqual({ meta: { versao: "1.17.0" }, itens: [1, 2] });
+    const out = sanitizeDiagnostics({
+      meta: { versao: "1.17.0" },
+      itens: [1, 2],
+    });
+    expect(JSON.parse(out)).toEqual({
+      meta: { versao: "1.17.0" },
+      itens: [1, 2],
+    });
   });
 
   it("remove __proto__/constructor e trunca strings >8KB", () => {
@@ -22,7 +28,13 @@ describe("sanitizeDiagnostics (SPEC-B1.2 RF-01)", () => {
     let deep: unknown = { leaf: true };
     for (let i = 0; i < 20; i++) deep = { nest: deep };
     const out = JSON.parse(
-      sanitizeDiagnostics({ deep, fn: () => 1, big: 10n, u: undefined, inf: Infinity }) as string,
+      sanitizeDiagnostics({
+        deep,
+        fn: () => 1,
+        big: 10n,
+        u: undefined,
+        inf: Infinity,
+      }) as string,
     ) as Record<string, unknown>;
     expect(out.fn).toBeNull();
     expect(out.big).toBeNull();

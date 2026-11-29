@@ -57,10 +57,17 @@ describe("SPEC-B1.2 intake com diagnóstico", () => {
   });
 
   it("intake com diagnostics persiste JSON sanitizado na coluna", async () => {
-    const res = await intake(app, intakeBody({ diagnostics: { meta: { versao: "1.17.0", plataforma: "win32" } } }));
+    const res = await intake(
+      app,
+      intakeBody({
+        diagnostics: { meta: { versao: "1.17.0", plataforma: "win32" } },
+      }),
+    );
     expect(res.status).toBe(201);
     const row = getDb()
-      .prepare("SELECT diagnostics FROM triage_requests ORDER BY created_at DESC LIMIT 1")
+      .prepare(
+        "SELECT diagnostics FROM triage_requests ORDER BY created_at DESC LIMIT 1",
+      )
       .get() as { diagnostics: string | null };
     expect(row.diagnostics).toBeTruthy();
     expect(JSON.parse(row.diagnostics as string)).toEqual({
@@ -72,7 +79,9 @@ describe("SPEC-B1.2 intake com diagnóstico", () => {
     const res = await intake(app, intakeBody());
     expect(res.status).toBe(201);
     const row = getDb()
-      .prepare("SELECT diagnostics FROM triage_requests ORDER BY created_at DESC LIMIT 1")
+      .prepare(
+        "SELECT diagnostics FROM triage_requests ORDER BY created_at DESC LIMIT 1",
+      )
       .get() as { diagnostics: string | null };
     expect(row.diagnostics).toBeNull();
   });
@@ -85,7 +94,10 @@ describe("SPEC-B1.2 intake com diagnóstico", () => {
   });
 
   it("GET /admin/triage/{id} retorna diagnostics parseado (admin)", async () => {
-    await intake(app, intakeBody({ diagnostics: { meta: { versao: "1.17.0" } } }));
+    await intake(
+      app,
+      intakeBody({ diagnostics: { meta: { versao: "1.17.0" } } }),
+    );
     const row = getDb()
       .prepare("SELECT id FROM triage_requests LIMIT 1")
       .get() as { id: string };
@@ -93,7 +105,9 @@ describe("SPEC-B1.2 intake com diagnóstico", () => {
       headers: authHeader("uid-admin"),
     });
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { diagnostics: { meta: { versao: string } } | null };
+    const json = (await res.json()) as {
+      diagnostics: { meta: { versao: string } } | null;
+    };
     expect(json.diagnostics?.meta?.versao).toBe("1.17.0");
   });
 
@@ -105,7 +119,9 @@ describe("SPEC-B1.2 intake com diagnóstico", () => {
     const res = await app.request(`/v1/tickets/admin/triage/${row.id}`, {
       headers: authHeader("uid-admin"),
     });
-    expect(((await res.json()) as { diagnostics: unknown }).diagnostics).toBeNull();
+    expect(
+      ((await res.json()) as { diagnostics: unknown }).diagnostics,
+    ).toBeNull();
     const forbidden = await app.request(`/v1/tickets/admin/triage/${row.id}`, {
       headers: authHeader("uid-user"),
     });
@@ -127,6 +143,8 @@ describe("SPEC-B1.2 intake com diagnóstico", () => {
       headers: authHeader("uid-admin"),
     });
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { diagnostics: unknown }).diagnostics).toBeNull();
+    expect(
+      ((await res.json()) as { diagnostics: unknown }).diagnostics,
+    ).toBeNull();
   });
 });

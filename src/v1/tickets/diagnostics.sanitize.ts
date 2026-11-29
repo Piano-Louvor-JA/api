@@ -14,7 +14,11 @@ export class DiagnosticsTooLargeError extends Error {
 
 function sanitizeValue(value: unknown, depth: number): unknown {
   if (depth > MAX_DEPTH) return null;
-  if (value === null || typeof value === "boolean" || typeof value === "number") {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number"
+  ) {
     return Number.isFinite(value as number) ? value : null;
   }
   if (typeof value === "string") {
@@ -26,7 +30,8 @@ function sanitizeValue(value: unknown, depth: number): unknown {
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+      if (k === "__proto__" || k === "constructor" || k === "prototype")
+        continue;
       out[k.slice(0, 200)] = sanitizeValue(v, depth + 1);
     }
     return out;

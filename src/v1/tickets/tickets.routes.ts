@@ -5,8 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getDb } from "../../db/connection.js";
-import { escalateBreached } from "./escalation.js";
 import { sanitizeDiagnostics } from "./diagnostics.sanitize.js";
+import { escalateBreached } from "./escalation.js";
 import { suggestAiResponse } from "./tickets.ai.js";
 import {
   assertAdmin,
