@@ -8,7 +8,7 @@ import { sanitizeBibleChapter } from "../src/routes/compat";
  * O sanitizador da API precisa cobrir o formato da fonte v1, não só <J>.
  */
 describe("sanitizeBibleChapter — anotações Strong (repro v1 100/101)", () => {
-  it("remove |strong=\"…\"* e |strong=\"…\" de cada palavra", () => {
+  it('remove |strong="…"* e |strong="…" de cada palavra', () => {
     const raw = {
       "1": 'In|strong="H8064"* the|strong="H1254"* beginning|strong="H7225"*, God|strong="H430" created the heavens.',
     };
@@ -18,9 +18,9 @@ describe("sanitizeBibleChapter — anotações Strong (repro v1 100/101)", () =>
   });
 
   it("mantém a palavra quando a anotação vem sem asterisco", () => {
-    expect(sanitizeBibleChapter({ "3": "and God|strong=\"H430\" said" })["3"]).toBe(
-      "and God said",
-    );
+    expect(
+      sanitizeBibleChapter({ "3": 'and God|strong="H430" said' })["3"],
+    ).toBe("and God said");
   });
 
   it("não come texto legítimo com pipe (poesia/hebraico transliterado)", () => {
