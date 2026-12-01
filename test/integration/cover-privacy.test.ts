@@ -349,10 +349,18 @@ describe("Cover privacy — cover_url por privacidade", () => {
     expect((await router.request(`/file/${path}`)).status).toBe(404);
   });
 
-  it("terceiro não pode liberar mídia privada usando uma música pública", async () => {
-    const path = `custom/${ownerId}/imagens/private-owner-image.png`;
-    await createCollection(ownerToken, "public", `/${path}`, true);
+  // SPEC cover-privacy-fix v1.1.0 (t_d2b9bfac, t_162164a9): ACs B1-B4.
+  it("AC-B1: coletânea pública, música com id_file_audio de arquivo sob uid de OUTRO usuário (cópia) → anônimo 200", async () => {
+    const path = `custom/${ownerId}/audio/copied-song.mp3`;
     await publishMusicMedia(otherToken, "public", path);
+    // cópia: música pertence a other, arquivo está sob ownerId → sem match
+    // de dono. Antes do fix: COALESCE(owner) mismatch → 404 (bug).
+    expect((await router.request(`/file/${path}`)).status).toBe(200);
+  });
+
+  it("AC-B2: coletânea privada, mesmo cenário → 404 anônimo; dono do arquivo 200", async () => {
+    const path = `custom/${ownerId}/audio/copied-private.mp3`;
+    await publishMusicMedia(otherToken, "private", path);
     expect((await router.request(`/file/${path}`)).status).toBe(404);
     expect(
       (await router.request(`/file/${path}`, { headers: auth(otherToken) }))
@@ -362,5 +370,58 @@ describe("Cover privacy — cover_url por privacidade", () => {
       (await router.request(`/file/${path}`, { headers: auth(ownerToken) }))
         .status,
     ).toBe(200);
+  });
+
+  it("AC-B3: capa cover_private=1 → 404 anônimo; cover_private=0 → 200 (regressão do gate de capa preservada)", async () => {
+    const path = `custom/${ownerId}/imagens/ac-b3.png`;
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const dir = join(
+      process.cwd(),
+      "media",
+      "custom",
+      String(ownerId),
+      "imagens",
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "ac-b3.png"), "fakepng");
+    await createCollection(ownerToken, "public", `/${path}`, true);
+    expect((await router.request(`/file/${path}`)).status).toBe(404);
+    await createCollection(ownerToken, "public", `/${path}`, false);
+    expect((await router.request(`/file/${path}`)).status).toBe(200);
+  });
+
+  it("AC-B4: mídia órfã (nenhuma coletânea referencia) → 404 anônimo; dono 200", async () => {
+    const path = `custom/${ownerId}/audio/orphan.mp3`;
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const dir = join(
+      process.cwd(),
+      "media",
+      "custom",
+      String(ownerId),
+      "audio",
+    );
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "orphan.mp3"), "orphan media");
+    app
+      .getDb()
+      .prepare("INSERT INTO files (name, path, type, url) VALUES (?, ?, ?, ?)")
+      .run(path, `/${path}`, "audio", `/${path}`);
+    expect((await router.request(`/file/${path}`)).status).toBe(404);
+    expect(
+      (await router.request(`/file/${path}`, { headers: auth(ownerToken) }))
+        .status,
+    ).toBe(200);
+  });
+
+  it("SPEC v1.1.0 risco aceito: arquivo de capa privada re-referenciado por música de coletânea pública fica público", async () => {
+    // supersede o teste v1.0 "terceiro não pode liberar mídia privada":
+    // modelo de cópia por referência — se a música da cópia está em coletânea
+    // pública, a mídia referenciada é pública (era pública pré-PR#315).
+    const path = `custom/${ownerId}/imagens/shared-image.png`;
+    await createCollection(ownerToken, "public", `/${path}`, true);
+    await publishMusicMedia(otherToken, "public", path);
+    expect((await router.request(`/file/${path}`)).status).toBe(200);
   });
 });

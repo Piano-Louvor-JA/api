@@ -868,20 +868,24 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
         )
         .get(path, `/${path}`, ownerId);
     // A privacidade da capa não remove mídia publicada pelo dono em músicas.
-    // Referências de terceiros não tornam um arquivo privado público.
-    const isPublicMusicMedia =
-      ownerId !== undefined &&
-      db
-        .prepare(
-          `SELECT 1 FROM custom_musics cm
+    // SPEC cover-privacy-fix v1.1.0 (t_d2b9bfac): mídia referenciada por
+    // custom_musics/custom_lyrics de coletânea pública é pública SEM match de
+    // dono — cenário cópia: id_file_audio aponta para arquivo do uploader
+    // original (custom/<uid-original>/...) enquanto cm.owner_id = dono da
+    // cópia; exigir COALESCE(cm.owner_id, cc.owner_id) = uid-do-path quebrava
+    // a reprodução de coletânea pública. Risco aceito: arquivo usado por
+    // coletânea pública e privada fica público via a pública (modelo de cópia
+    // por referência).
+    const isPublicMusicMedia = db
+      .prepare(
+        `SELECT 1 FROM custom_musics cm
          INNER JOIN custom_collections cc ON cc.id_collection = cm.id_collection
          INNER JOIN files f ON f.id_file IN (cm.id_file_audio, cm.id_file_instrumental, cm.id_file_image)
            OR f.id_file IN (SELECT cl.id_file_image FROM custom_lyrics cl WHERE cl.id_music = cm.id_music)
          WHERE f.url IN (?, ?) AND cc.visibility = 'public'
-           AND cc.deleted_at IS NULL AND cm.deleted_at IS NULL
-           AND COALESCE(cm.owner_id, cc.owner_id) = ? LIMIT 1`,
-        )
-        .get(path, `/${path}`, ownerId);
+           AND cc.deleted_at IS NULL AND cm.deleted_at IS NULL LIMIT 1`,
+      )
+      .get(path, `/${path}`);
     if (!isPublicCover && !isPublicMusicMedia) {
       const viewer = c.get("user");
       if (!viewer || ownerId === undefined || ownerId !== viewer.id_user) {
