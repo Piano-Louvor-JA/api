@@ -37,6 +37,8 @@ import {
 } from "../v1/custom/auth.middleware.js";
 import { firebaseAuth } from "../v1/custom/firebase-auth.middleware.js";
 
+import { isPublicMemberAvatar } from "../v1/custom/members.service.js";
+
 export const compatRoutes = new Hono<CustomAuthEnv>();
 
 compatRoutes.use("/file/custom/*", optionalAuth);
@@ -882,8 +884,23 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
            AND COALESCE(cm.owner_id, cc.owner_id) = ? LIMIT 1`,
         )
         .get(path, `/${path}`, ownerId);
-    if (!isPublicCover && !isPublicMusicMedia) {
-      const viewer = c.get("user");
+    const viewer = c.get("user");
+    const isMemberAvatar = /^custom\/\d+\/membros\//.test(path);
+    let isPublicAvatar = false;
+    if (
+      isMemberAvatar &&
+      ownerId !== undefined &&
+      viewer?.id_user !== ownerId
+    ) {
+      const owner = db
+        .prepare("SELECT email FROM custom_users WHERE id_user = ?")
+        .get(ownerId) as { email: string } | undefined;
+      if (owner) isPublicAvatar = await isPublicMemberAvatar(owner.email, path);
+    }
+    // Referenciar avatar em coletânea/música não contorna a aprovação do membro.
+    if (
+      !(isMemberAvatar ? isPublicAvatar : isPublicCover || isPublicMusicMedia)
+    ) {
       if (!viewer || ownerId === undefined || ownerId !== viewer.id_user) {
         return c.json({ error: "Not found" }, 404);
       }
@@ -912,6 +929,7 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
         jpg: "image/jpeg",
         jpeg: "image/jpeg",
         png: "image/png",
+        webp: "image/webp",
       } as Record<string, string>
     )[ext]!;
     const fileStat = await fsStat(localPath);
@@ -920,6 +938,9 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
       contentEtag(path, fileStat.mtimeMs, fileStat.size, content),
       fileStat.mtime,
     );
+    if (/^custom\/\d+\/membros\//.test(path)) {
+      validators["Cache-Control"] = "private, no-store";
+    }
     if (
       isNotModified(
         c.req.header("if-none-match"),

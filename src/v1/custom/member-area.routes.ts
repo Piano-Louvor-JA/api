@@ -530,6 +530,7 @@ memberAreaRoutes.openapi(avatarRoute, async (c) => {
   await found.ref.set({
     ...current,
     avatar_url: url,
+    profile_edited: true,
     updated_at: new Date(),
   } as never);
   return c.json({ url, size: bytes.length }, 201);

@@ -422,6 +422,9 @@ describe("A3 avatar upload", () => {
     expect((docs.get(email) as Record<string, unknown>).avatar_url).toBe(
       body.url,
     );
+    expect((docs.get(email) as Record<string, unknown>).profile_edited).toBe(
+      true,
+    );
   });
 
   it(">2MB → 413 com mensagem clara (AC4)", async () => {
