@@ -49,8 +49,9 @@ describe("OpenAPI Docs", () => {
     // de conta, App Store 5.1.1(v)); +3 bloqueio de usuários (App Store 1.2).
     // SPEC piano-admin-comunidade-moderacao v2.0.0: +1 POST community/review.
     // SPEC comunidade-organica v1.0.0: +4 rotas members (roster + admin CRUD).
-    // SPEC admin-conteudo-global v1.1.0: +2 GET admin/collections + admin/musics.
-    expect(customOperations).toHaveLength(57);
+    // SPEC admin-conteudo-global v1.1.0: +2 GET admin/collections + admin/musics → 57
+    // SPEC piano-admin-sync-manual v1.0.0: +2 POST/GET admin/sync → 59
+    expect(customOperations).toHaveLength(59);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),

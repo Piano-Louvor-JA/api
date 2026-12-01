@@ -48,6 +48,14 @@ export function initDb(): void {
     return;
   }
 
+  runMigrations(db, migrationsDir);
+}
+
+/** Aplica migrations SQL (parser que respeita comentários e triggers BEGIN...END) em um Database já aberto. */
+export function runMigrations(
+  db: Database.Database,
+  migrationsDir: string,
+): void {
   const files = readdirSync(migrationsDir)
     .filter((f: string) => f.endsWith(".sql") && !f.endsWith(".down.sql"))
     .sort();
