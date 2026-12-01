@@ -95,6 +95,8 @@ _MARKER_RE = re.compile(r"\\[a-zA-Z0-9]+\s*|\s*\\p\b")
 
 def _clean(text: str, lang: str | None = None) -> str:
     """Strip USFM markers, footnotes/refs content, normalize whitespace."""
+    # Remover notas completas antes de transformar os marcadores internos.
+    text = re.sub(r"\\f\s+[^\\]*?(?:\\[+*]?[a-z]+\*?\s*[^\\]*?)*?\\f\*", "", text, flags=re.S)
     # F1 (QA t_dbd7397c/PR #308): atributos interlinear (|strong="..." etc.)
     # DEVEM sair ANTES dos markers — \w Word|strong="H8064"\w* vira 'Word'.
     text = re.sub(r"\|strong=\"[^\"]*\"\*?", "", text)
@@ -118,10 +120,13 @@ def _clean(text: str, lang: str | None = None) -> str:
     text = re.sub(r"\\\+[a-zA-Z0-9]+(\d*)\*?\s*", " ", text)
     text = re.sub(r"\\f\s+\+.*?\\f\*", "", text, flags=re.S)  # footnotes completos
     text = re.sub(r"\\f\s+[^\\]*(\\f\*)?", "", text)  # \f aberto sem fechar
-    text = re.sub(r"\\x\s+[^\\]*(\\x\*)?", "", text)  # cross-refs
+    text = re.sub(r'\\x\s.*?(\\x\*|$)', "", text)  # cross-refs (bloco \x…\x*)
     text = re.sub(r"\\bdit\s+\([^)]*\)\s*(\\bdit\*)?", "", text)  # refs parênteses
+    text = re.sub(r"\\k\s\+?", " ", text)  # \k
     text = re.sub(r"\\[a-zA-Z0-9]+(\d*)\*", "", text)  # F1: fechadores \w* etc (sem comer espaço)
     text = re.sub(r"\\[a-zA-Z0-9]+(\d*)\s*", "", text)  # markers
+    text = re.sub(r"\*?,?\s*\d+:\d+[^*]{0,120}\*", " ", text)  # *refs* de nota
+    text = re.sub(r"\s*\*", "", text)  # asteriscos órfãos de anotação
     # t_1fb85696: espaçamento sujo residual pós-remoção de \+w/notas (en ~1.992
     # versos). Normaliza SEM tocar \xa0 (tipografia fr correta: « » e :).
     APOS = "\u2019"
@@ -218,7 +223,7 @@ def parse_usfm(raw: str, lang: str | None = None) -> dict:
                 verse_num = num
                 buf = [text]
             continue
-        elif line.startswith("\\") and verse_num is not None and not line.startswith(("\\c ", "\\v ", "\\id ", "\\toc1 ", "\\toc2 ", "\\p ", "\\s ", "\\mt")):
+        elif line.startswith("\\") and verse_num is not None and not line.startswith(("\\c ", "\\v ", "\\id ", "\\toc1 ", "\\toc2 ", "\\p ", "\\s ", "\\mt", "\\r ")):
             buf.append(line)  # continuação de verso em nova linha (\it/\f etc.)
         elif line.startswith("\\"):
             continue  # outros marcadores: ignorar
@@ -331,9 +336,9 @@ def sha256_file(p: Path) -> str:
 
 # ---------------------------------------------------------------- pipeline
 
-def load_usfm_texts(lang: str, cache: Path) -> dict[str, str]:
+def load_usfm_texts_t(t, cache: Path) -> dict[str, str]:
     """Retorna {BOOKCODE: usfm_text}. eBible zip ou fetch.bible por livro."""
-    t = BY_LANG[lang]
+    lang = t.lang
     texts: dict[str, str] = {}
     if t.ebible_code is None:
         for code in USFM_BOOK_CODES:
@@ -355,7 +360,12 @@ def load_usfm_texts(lang: str, cache: Path) -> dict[str, str]:
 
 def process_language(lang: str, outdir: Path, cache: Path, dry_run: bool = False) -> dict:
     t = BY_LANG[lang]
-    texts = load_usfm_texts(lang, cache)
+    return process_translation(t, outdir, cache, dry_run)
+
+
+def process_translation(t, outdir: Path, cache: Path, dry_run: bool = False) -> dict:
+    lang = t.lang
+    texts = load_usfm_texts_t(t, cache)
     books = {}
     problems = []
     for code, text in texts.items():
