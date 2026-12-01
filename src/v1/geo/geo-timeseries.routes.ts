@@ -96,7 +96,7 @@ export async function fetchVisitsSeries(buckets: string[]): Promise<Point[]> {
   const snap = await db
     .collection("geoStats")
     .where("day", ">=", first)
-    .where("day", "<=", last + "\uf8ff")
+    .where("day", "<=", `${last}\uf8ff`)
     .get();
 
   const totals = new Map<string, number>(buckets.map((b) => [b, 0]));
@@ -132,7 +132,7 @@ export async function fetchDownloadsSeries(
   const snap = await db
     .collection("downloadSnapshots")
     .where("day", ">=", first)
-    .where("day", "<=", last + "\uf8ff")
+    .where("day", "<=", `${last}\uf8ff`)
     .get();
 
   const byBucket = new Map<string, number>(buckets.map((b) => [b, 0]));
