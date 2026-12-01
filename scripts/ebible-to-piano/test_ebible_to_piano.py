@@ -166,3 +166,154 @@ def test_migration_idempotent(tmp_path):  # G6 — requires sqlite3 CLI
 def test_migration_book_rows_use_adr03():
     sql = etp.build_migration([BY_LANG["ru"]])
     assert "(332, " in sql  # Gênesis ru = 332 + book_number(1) - 1
+
+
+# ---------- F1: strong= interlinear (QA t_dbd7397c, PR #308) ----------
+
+def test_clean_strips_strong_attributes():
+    """F1: \\w Word|strong="H8064"\\w* vira 'Word' — sem resíduo strong=."""
+    raw = r'\w In|strong="H8064"\w* \w the|strong="H1254"\w* beginning'
+    assert etp._clean(raw) == "In the beginning"
+
+
+def test_parse_usfm_real_engwebp_fixture_no_strong():
+    """F1: fixture USFM real do engwebp (Gn1) não serve strong= em nenhum verso."""
+    raw = (HERE / "fixtures" / "engwebp_gen1_strong.usfm").read_text("utf-8")
+    parsed = etp.parse_usfm(raw)
+    text = " ".join(parsed["chapters"]["1"].values())
+    assert "strong=" not in text
+    assert "|" not in text
+    assert "In the beginning God created" in text
+
+
+# ---------- F2: catálogo chapters = conteúdo real (ko 1Pe, QA t_dbd7397c) ----------
+
+def test_package_book_json_uses_real_chapters(monkeypatch, tmp_path):
+    """F2: {lang}_bible_book.json deve declarar chapters do CONTEÚDO real (report),
+    não do cânon — ko 1Pe upstream truncado: 4, não 5."""
+    import json
+    import tarfile
+    import package_bible_multilingue as pkg
+
+    cache = tmp_path / "cache"
+    reports = tmp_path / "reports"
+    out = tmp_path / "packaged"
+    migrations = tmp_path / "out" / "migrations"
+    for directory in (cache, reports, migrations):
+        directory.mkdir(parents=True)
+    books = [{"id_bible_book": 793 + number, "name": f"Book {number}",
+              "abbreviation": str(number), "chapters": 5 if number == 60 else 1,
+              "book_number": number} for number in range(1, 67)]
+    details = [{"book": number, "chapters": 4 if number == 60 else 1}
+               for number in range(1, 67)]
+    for book, detail in zip(books, details):
+        for chapter in range(1, detail["chapters"] + 1):
+            name = f"bible_109_{book['id_bible_book']}_{chapter}.json"
+            (cache / name).write_text('{"1":"verse"}')
+    (reports / "ko_report.json").write_text(json.dumps({
+        "books": 66, "chapters": 69, "verses": 69,
+        "translation": "Korean Bible", "abbreviation": "ko",
+        "books_detail": details,
+    }))
+    (migrations / "028_bible_multilingue.sql").write_text("")
+    monkeypatch.setattr(pkg, "__file__", str(tmp_path / "package.py"))
+    monkeypatch.setattr(pkg, "LANGS", ["ko"])
+    monkeypatch.setattr(pkg, "CACHE", cache)
+    monkeypatch.setattr(pkg, "REPORTS", reports)
+    monkeypatch.setattr(pkg, "OUT", out)
+    monkeypatch.setattr(pkg, "extract_books", lambda migration, lang: books)
+    pkg.main()
+    packaged = json.loads((out / "ko_bible_book.json").read_text())
+    assert packaged[59]["chapters"] == 4
+    with tarfile.open(out / "ko_bible_chapters.tar.gz") as archive:
+        assert len(archive.getnames()) == 69
+        assert "bible_109_853_4.json" in archive.getnames()
+        assert "bible_109_853_5.json" not in archive.getnames()
+    first_tar = (out / "ko_bible_chapters.tar.gz").read_bytes()
+    pkg.main()
+    assert (out / "ko_bible_chapters.tar.gz").read_bytes() == first_tar
+
+
+# ---------- Footnote/cross-ref ABERTA (reviewer t_8dbd1429, rework) ----------
+
+def test_parse_usfm_open_footnote_discarded():
+    """Footnote \\f + ... aberta (sem \\f*) deve sair INTEIRA, sem vazar texto."""
+    raw = "\\id GEN\n\\c 1\n\\v 1 Alpha \\f + \\ft note"
+    parsed = etp.parse_usfm(raw)
+    assert parsed["chapters"] == {"1": {"1": "Alpha"}}, parsed["chapters"]
+
+
+def test_parse_usfm_open_footnote_stops_at_next_verse():
+    """Footnote aberta descarta até o próximo \\v — não engole o verso seguinte."""
+    raw = "\\id GEN\n\\c 1\n\\v 1 Alpha \\f + \\ft nota aberta\n\\v 2 Beta"
+    parsed = etp.parse_usfm(raw)
+    assert parsed["chapters"] == {"1": {"1": "Alpha", "2": "Beta"}}, parsed["chapters"]
+
+
+def test_parse_usfm_open_footnote_stops_at_next_chapter():
+    """Footnote aberta descarta até o próximo \\c — capítulo seguinte intacto."""
+    raw = "\\id GEN\n\\c 1\n\\v 1 Alpha \\f + \\ft nota\n\\c 2\n\\v 1 Beta"
+    parsed = etp.parse_usfm(raw)
+    assert parsed["chapters"] == {"1": {"1": "Alpha"}, "2": {"1": "Beta"}}, parsed["chapters"]
+
+
+def test_parse_usfm_open_crossref_discarded():
+    """Cross-ref \\x ... aberta (sem \\x*) também não vaza conteúdo."""
+    raw = "\\id GEN\n\\c 1\n\\v 1 Alpha \\xo 1.1 \\xt ref aberta"
+    parsed = etp.parse_usfm(raw)
+    assert parsed["chapters"] == {"1": {"1": "Alpha"}}, parsed["chapters"]
+
+
+# ---------- Marcadores +w/+add escapando do _clean (rework: bible_100_241_12) ----------
+
+def test_clean_strips_plus_w_markers():
+    """Marcadores \\\\+w word\\\\+w* (wordlist) não podem sobreviver ao _clean."""
+    raw = "\\+w Prends\\+w* \\+w courage\\+w* !"
+    assert etp._clean(raw, "fr") == "Prends courage !"
+
+def test_parse_usfm_luke12_no_plus_w():
+    """Verso real en (Luke 12:2) não pode conter '\\\\+w' no texto servido."""
+    parsed = etp.parse_usfm("\\id LUK\n\\c 12\n\\v 2 \\+w But\\+w* \\+w there\\+w* \\+w is\\+w* nothing covered up.")
+    assert parsed["chapters"]["12"]["2"] == "But there is nothing covered up."
+
+
+# ---------- Espaçamento sujo pós-remoção de \+w (t_1fb85696, engwebp en) ----------
+
+def test_clean_collapses_leftover_double_spaces():
+    raw = "\\+w The\\+w* \\+w Book\\+w* of the Wars."
+    assert etp._clean(raw) == "The Book of the Wars."
+
+
+def test_clean_removes_space_before_punctuation():
+    raw = "\\+w The\\+w* Wars of the LORD , “Vaheb in Suphah"
+    assert etp._clean(raw) == "The Wars of the LORD, \u201cVaheb in Suphah"
+
+
+def test_clean_removes_space_before_period():
+    raw = "even Jacob . Selah ."
+    assert etp._clean(raw) == "even Jacob. Selah."
+
+
+def test_clean_closes_apostrophe_s():
+    raw = "\\+w God\\+w* \u2019s mouth"
+    assert etp._clean(raw) == "God\u2019s mouth"
+
+
+def test_clean_closes_apostrophe_nt():
+    raw = "do n \u2019t"
+    assert etp._clean(raw) == "do n\u2019t"
+
+
+def test_clean_preserves_quote_apostrophes():
+    raw = "he said \u2019 quote \u2019 ends"
+    assert etp._clean(raw) == "he said \u2019 quote \u2019 ends"
+
+
+def test_clean_removes_space_before_close_bracket_and_guillemet():
+    raw = "(word ) and \u00bb end"
+    assert etp._clean(raw) == "(word) and \u00bb end"
+
+
+def test_clean_preserves_fr_nbsp():
+    raw = "Il dit\u00a0: \u00ab Bonjour \u00bb"
+    assert etp._clean(raw) == "Il dit\u00a0: \u00ab Bonjour \u00bb"
