@@ -51,7 +51,8 @@ describe("OpenAPI Docs", () => {
     // SPEC comunidade-organica v1.0.0: +4 rotas members (roster + admin CRUD).
     // SPEC admin-conteudo-global v1.1.0: +2 GET admin/collections + admin/musics → 57
     // SPEC piano-admin-sync-manual v1.0.0: +2 POST/GET admin/sync → 59
-    expect(customOperations).toHaveLength(59);
+    // SPEC piano-site-area-membro v1.0.0: +6 rotas member-area (register/reset/me/avatar/invite) → 65
+    expect(customOperations).toHaveLength(65);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),
