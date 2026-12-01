@@ -31,8 +31,16 @@ import {
   Semaphore,
 } from "../lib/mirrorGuard.js";
 import { fetchUpstream, UpstreamError } from "../lib/upstream.js";
+import {
+  type CustomAuthEnv,
+  optionalAuth,
+} from "../v1/custom/auth.middleware.js";
+import { firebaseAuth } from "../v1/custom/firebase-auth.middleware.js";
 
-export const compatRoutes = new Hono();
+export const compatRoutes = new Hono<CustomAuthEnv>();
+
+compatRoutes.use("/file/custom/*", optionalAuth);
+compatRoutes.use("/file/custom/*", firebaseAuth);
 
 const UPSTREAM = process.env.UPSTREAM_API ?? "https://api.louvorja.workers.dev";
 
@@ -839,6 +847,47 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
   // e allowlist de extensão — mirror só de mídia conhecida do catálogo
   if (!mirrorablePath(path)) {
     return c.json({ error: "Invalid path" }, 400);
+  }
+
+  // t_c68a47ac (cover privacy): mídia custom (media/custom/<uid>/...) é
+  // privada por padrão. Pública SOMENTE se for cover de coletânea com
+  // cover_private=0; senão exige dono (token de sessão). 404, não 403 —
+  // não revela existência de mídia alheia.
+  if (path.startsWith("custom/")) {
+    const db = getDb();
+    const uidMatch = path.match(/^custom\/(\d+)\//);
+    const ownerId = uidMatch ? Number(uidMatch[1]) : undefined;
+    // Só o dono do arquivo pode torná-lo público através de sua coletânea.
+    const isPublicCover =
+      ownerId !== undefined &&
+      db
+        .prepare(
+          `SELECT 1 FROM custom_collections
+         WHERE cover_url IN (?, ?) AND cover_private = 0 AND deleted_at IS NULL
+           AND owner_id = ?`,
+        )
+        .get(path, `/${path}`, ownerId);
+    // A privacidade da capa não remove mídia publicada pelo dono em músicas.
+    // Referências de terceiros não tornam um arquivo privado público.
+    const isPublicMusicMedia =
+      ownerId !== undefined &&
+      db
+        .prepare(
+          `SELECT 1 FROM custom_musics cm
+         INNER JOIN custom_collections cc ON cc.id_collection = cm.id_collection
+         INNER JOIN files f ON f.id_file IN (cm.id_file_audio, cm.id_file_instrumental, cm.id_file_image)
+           OR f.id_file IN (SELECT cl.id_file_image FROM custom_lyrics cl WHERE cl.id_music = cm.id_music)
+         WHERE f.url IN (?, ?) AND cc.visibility = 'public'
+           AND cc.deleted_at IS NULL AND cm.deleted_at IS NULL
+           AND COALESCE(cm.owner_id, cc.owner_id) = ? LIMIT 1`,
+        )
+        .get(path, `/${path}`, ownerId);
+    if (!isPublicCover && !isPublicMusicMedia) {
+      const viewer = c.get("user");
+      if (!viewer || ownerId === undefined || ownerId !== viewer.id_user) {
+        return c.json({ error: "Not found" }, 404);
+      }
+    }
   }
   const localPath = join(MEDIA_DIR, path);
   // SEC-143 defesa em profundidade: caminho resolvido tem que continuar
