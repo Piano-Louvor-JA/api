@@ -47,4 +47,19 @@ describe("sanitizeDiagnostics (SPEC-B1.2 RF-01)", () => {
     for (let i = 0; i < 20; i++) wide[`k${i}`] = "x".repeat(8 * 1024); // 160KB
     expect(() => sanitizeDiagnostics(wide)).toThrow();
   });
+  it("preserva booleanos e null nos diagnósticos", () => {
+    expect(
+      JSON.parse(
+        sanitizeDiagnostics({ enabled: true, failed: false, missing: null }),
+      ),
+    ).toEqual({ enabled: true, failed: false, missing: null });
+  });
+
+  it("mede o limite de 64KB em bytes UTF-8, não em caracteres", () => {
+    const wide = Object.fromEntries(
+      Array.from({ length: 4 }, (_, i) => [`k${i}`, "漢".repeat(8000)]),
+    );
+    expect(JSON.stringify(wide).length).toBeLessThan(64 * 1024);
+    expect(() => sanitizeDiagnostics(wide)).toThrow();
+  });
 });

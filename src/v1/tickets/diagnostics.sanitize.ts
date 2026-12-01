@@ -14,12 +14,9 @@ export class DiagnosticsTooLargeError extends Error {
 
 function sanitizeValue(value: unknown, depth: number): unknown {
   if (depth > MAX_DEPTH) return null;
-  if (
-    value === null ||
-    typeof value === "boolean" ||
-    typeof value === "number"
-  ) {
-    return Number.isFinite(value as number) ? value : null;
+  if (value === null || typeof value === "boolean") return value;
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
   }
   if (typeof value === "string") {
     return value.length > MAX_STRING ? value.slice(0, MAX_STRING) : value;
@@ -43,6 +40,7 @@ function sanitizeValue(value: unknown, depth: number): unknown {
 export function sanitizeDiagnostics(input: unknown): string {
   const sanitized = sanitizeValue(input, 0);
   const json = JSON.stringify(sanitized);
-  if (json.length > MAX_BYTES) throw new DiagnosticsTooLargeError();
+  if (Buffer.byteLength(json, "utf8") > MAX_BYTES)
+    throw new DiagnosticsTooLargeError();
   return json;
 }
