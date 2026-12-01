@@ -1,11 +1,13 @@
 /**
- * SPEC piano-admin-sync-manual v1.0.0 — job de sync manual do catálogo.
+ * SPEC piano-admin-sync-manual v1.1.0 — job de sync manual do catálogo.
  *
  * D2: job TS in-process, contratos bundle-first (ADR-09/10 do
  * scripts/backup-upstream.sh): manifest digest-gate (SHA-256 do subset
- * canônico), ZIP validado ADR-10 antes de qualquer aplicação, aplicação
- * atômica staging+move, rebuild SQLite idempotente via a MESMA lógica do
- * import-upstream refatorada como função importável.
+ * canônico), ZIP validado ADR-10 antes de qualquer aplicação.
+ * v1.1 (ADR-11): aplicação ADITIVA no DB vivo — aplicar o bundle NUNCA
+ *     remove linhas de catálogo existentes; só adiciona itens ausentes
+ *     (INSERT OR IGNORE) e preenche campos NULL. Sem risco de apagar o
+ *     banco de produção. Rebuild integral = só cold start (import-upstream).
  * D1: assíncrono (202 + run_id), lock tabela+memória, 409 concorrente.
  * D4: mídia fase não-bloqueante (guards SEC-143) — falha de mídia nunca
  *     marca o run failed.
@@ -273,13 +275,25 @@ function applyBundleRaw(byName: Map<string, Buffer>): void {
 }
 
 // ============================================
-// Rebuild SQLite — lógica do import-upstream como função importável (D2)
+// ADR-11 (SPEC v1.1.0): aplicação ADITIVA do bundle no DB vivo.
+// ZERO DELETE de linhas de catálogo existentes: INSERT OR IGNORE por chave
+// natural + preenchimento de campos NULL. Idempotente (2ª aplicação = 0
+// inserts). Rebuild integral fica restrito ao cold start (import-upstream).
 // ============================================
 
-export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
+export function applyCatalogUpsert(byName: Map<string, Buffer>): {
   categories: number;
   musics: number;
   files: number;
+  inserted: {
+    categories: number;
+    albums: number;
+    musics: number;
+    albums_musics: number;
+    categories_albums: number;
+    lyrics: number;
+    files: number;
+  };
 } {
   const load = (name: string): any =>
     JSON.parse((byName.get(name) as Buffer).toString("utf8"));
@@ -290,108 +304,104 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
       : { dir: p.substring(0, i), file_name: p.substring(i + 1) };
   };
   mkdirSync(dirname(DB_PATH()), { recursive: true });
-  // rebuild em arquivo temporário + rename atômico: durante o rebuild, readers
-  // (getSyncStatus/getDbForRuns) continuam rodando migrations no DB antigo e
-  // re-inseriam seeds apagados pelo DELETE (016) — "aplica bundle" tem que ser atômico.
-  const target = DB_PATH();
-  const tmpDbPath = target + ".rebuild";
-  if (existsSync(tmpDbPath)) rmSync(tmpDbPath, { force: true });
-  const db = new Database(tmpDbPath);
+  // aplicação no DB VIVO (sem tmp+rename): não há window destrutiva, o
+  // acréscimo roda em transação e readers continuam servindo o DB atual.
+  const db = new Database(DB_PATH());
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   const migDir = [
     join(process.cwd(), "src", "db", "migrations"),
     join(process.cwd(), "db", "migrations"),
   ].find((d) => existsSync(d));
-  if (migDir) runMigrationsOn(db, migDir);
-  // preservar sync_runs do DB atual: o catálogo é rebuildado, o histórico de runs não.
-  if (existsSync(target)) {
-    try {
-      const oldDb = new Database(target, { readonly: true });
-      const rows = oldDb.prepare("SELECT * FROM sync_runs").all() as Record<
-        string,
-        unknown
-      >[];
-      oldDb.close();
-      if (rows.length > 0) {
-        const cols = Object.keys(rows[0]);
-        const ins = db.prepare(
-          `INSERT OR REPLACE INTO sync_runs (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`,
-        );
-        for (const r of rows) ins.run(...cols.map((c) => r[c]));
-      }
-    } catch {
-      /* DB antigo sem sync_runs (1º boot): nada a preservar */
-    }
-  }
+  const hasCatalog =
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='musics'",
+      )
+      .get() !== undefined;
+  if (!hasCatalog && migDir) runMigrationsOn(db, migDir);
+  const inserted = {
+    categories: 0,
+    albums: 0,
+    musics: 0,
+    albums_musics: 0,
+    categories_albums: 0,
+    lyrics: 0,
+    files: 0,
+  };
   try {
-    // catálogo do upstream é autoritativo: limpar seeds de migrations (ex.: 016 kids) antes de popular
-    db.exec(
-      "DELETE FROM lyrics; DELETE FROM albums_musics; DELETE FROM categories_albums; DELETE FROM musics; DELETE FROM albums; DELETE FROM categories; DELETE FROM files;",
+    db.exec("BEGIN");
+    const insertCat = db.prepare(
+      `INSERT OR IGNORE INTO categories (id_category, name, slug, "order", type, id_language) VALUES (?,?,?,?,'collection',?)`,
+    );
+    const insertAlbum = db.prepare(
+      "INSERT OR IGNORE INTO albums (id_album, name, id_file_image, color, id_language) VALUES (?,?,NULL,?,?)",
+    );
+    const insertCatAlbum = db.prepare(
+      `INSERT OR IGNORE INTO categories_albums (id_category, id_album, name, "order", id_language) VALUES (?,?,?,?,?)`,
+    );
+    const insertFile = db.prepare(
+      "INSERT OR IGNORE INTO files (name, path, type, url, size, dir, file_name) VALUES (?,?,?, ?,0,?,?)",
     );
     db.prepare(
       "INSERT OR IGNORE INTO languages (id_language, name) VALUES ('pt','Portugues'),('es','Espanol'),('en','English')",
     ).run();
-    // categorias + álbuns (pt)
+    // categorias + álbuns (pt) — aditivo: seeds locais (ex.: 016 kids) ficam
     const cats: any[] = load("pt_categories.json");
-    const insertCat = db.prepare(
-      `INSERT OR REPLACE INTO categories (id_category, name, slug, "order", type, id_language) VALUES (?,?,?,?,'collection',?)`,
-    );
-    const insertAlbum = db.prepare(
-      "INSERT OR REPLACE INTO albums (id_album, name, id_file_image, color, id_language) VALUES (?,?,NULL,?,?)",
-    );
-    const insertCatAlbum = db.prepare(
-      `INSERT OR REPLACE INTO categories_albums (id_category, id_album, name, "order", id_language) VALUES (?,?,?,?,?)`,
-    );
-    const insertFile = db.prepare(
-      "INSERT OR REPLACE INTO files (name, path, type, url, size, dir, file_name) VALUES (?,?,?, ?,0,?,?)",
-    );
     for (const cat of cats) {
-      insertCat.run(
+      inserted.categories += insertCat.run(
         cat.id_category,
         cat.name,
         cat.slug ?? null,
         cat.order ?? 0,
         "pt",
-      );
+      ).changes;
       for (const alb of (cat.albums ?? []) as any[]) {
         if (alb.url_image) {
           const { dir, file_name } = parseFilePath(alb.url_image);
-          insertFile.run(
+          inserted.files += insertFile.run(
             file_name,
             alb.url_image,
             "image",
             alb.url_image,
             dir,
             file_name,
-          );
+          ).changes;
         }
-        insertAlbum.run(alb.id_album, alb.name, alb.color ?? "#000000", "pt");
-        insertCatAlbum.run(
+        inserted.albums += insertAlbum.run(
+          alb.id_album,
+          alb.name,
+          alb.color ?? "#000000",
+          "pt",
+        ).changes;
+        inserted.categories_albums += insertCatAlbum.run(
           cat.id_category,
           alb.id_album,
           alb.subtitle ?? null,
           alb.order ?? 0,
           "pt",
-        );
+        ).changes;
       }
     }
-    // músicas (pt) com letra + albums pivot
+    // músicas (pt) com letra + albums pivot — aditivo
     const musics: any[] = load("pt_musics.json");
     const insertMusic = db.prepare(
-      "INSERT OR REPLACE INTO musics (id_music, name, id_file_image, id_file_music, id_file_instrumental_music, id_language) VALUES (?,?,NULL,NULL,NULL,?)",
+      "INSERT OR IGNORE INTO musics (id_music, name, id_file_image, id_file_music, id_file_instrumental_music, id_language) VALUES (?,?,NULL,NULL,NULL,?)",
     );
     const ensureAlbum = db.prepare(
       "INSERT OR IGNORE INTO albums (id_album, name, id_file_image, color, id_language) VALUES (?,?,NULL,'#000000',?)",
     );
     const insertAlbumMusic = db.prepare(
-      `INSERT OR REPLACE INTO albums_musics (id_album, id_music, track, id_language) VALUES (?,?,?,?)`,
+      `INSERT OR IGNORE INTO albums_musics (id_album, id_music, track, id_language) VALUES (?,?,?,?)`,
     );
     const insertLyric = db.prepare(
-      `INSERT INTO lyrics (id_music, lyric, aux_lyric, id_file_image, time, instrumental_time, show_slide, "order", id_language) VALUES (?,?,NULL,NULL,'00:00:00','00:00:00',1,1,?)`,
+      `INSERT OR IGNORE INTO lyrics (id_music, lyric, aux_lyric, id_file_image, time, instrumental_time, show_slide, "order", id_language) VALUES (?,?,NULL,NULL,'00:00:00','00:00:00',1,1,?)`,
+    );
+    const hasLyricFor = db.prepare(
+      "SELECT 1 FROM lyrics WHERE id_music=? LIMIT 1",
     );
     for (const m of musics) {
-      insertMusic.run(m.id_music, m.name, "pt");
+      inserted.musics += insertMusic.run(m.id_music, m.name, "pt").changes;
       for (const alb of (m.albums ?? []) as any[]) {
         const id = typeof alb === "number" ? alb : alb.id_album;
         if (!id) continue;
@@ -400,16 +410,15 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
           typeof alb === "number" ? `Album ${id}` : (alb.name ?? `Album ${id}`),
           "pt",
         );
-        insertAlbumMusic.run(
+        inserted.albums_musics += insertAlbumMusic.run(
           id,
           m.id_music,
           alb?.pivot?.track ?? alb?.track ?? null,
           "pt",
-        );
+        ).changes;
       }
-      if (m.lyric) {
-        db.prepare("DELETE FROM lyrics WHERE id_music=?").run(m.id_music);
-        insertLyric.run(m.id_music, m.lyric, "pt");
+      if (m.lyric && !hasLyricFor.get(m.id_music)) {
+        inserted.lyrics += insertLyric.run(m.id_music, m.lyric, "pt").changes;
       }
     }
     // detalhes music_{id} + album_{id} (se presentes no bundle)
@@ -417,10 +426,14 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
       /^music_\d+\.json$/.test(k),
     );
     const insertDetailedLyric = db.prepare(
-      `INSERT OR REPLACE INTO lyrics (id_lyric, id_music, lyric, aux_lyric, id_file_image, time, instrumental_time, show_slide, "order", id_language) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT OR IGNORE INTO lyrics (id_lyric, id_music, lyric, aux_lyric, id_file_image, time, instrumental_time, show_slide, "order", id_language) VALUES (?,?,?,?,?,?,?,?,?,?)`,
     );
+    // RF-A5: UPDATE só preenche NULL — nunca sobrescreve dado existente
     const updateMusicFiles = db.prepare(
-      "UPDATE musics SET id_file_image=?, id_file_music=?, id_file_instrumental_music=? WHERE id_music=?",
+      "UPDATE musics SET id_file_image=COALESCE(id_file_image,?), id_file_music=COALESCE(id_file_music,?), id_file_instrumental_music=COALESCE(id_file_instrumental_music,?) WHERE id_music=?",
+    );
+    const updateTrack = db.prepare(
+      "UPDATE albums_musics SET track=? WHERE id_album=? AND id_music=? AND track IS NULL",
     );
     const findFile = db.prepare("SELECT id_file FROM files WHERE url=?");
     for (const k of detailKeys) {
@@ -442,10 +455,11 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
         const { dir, file_name } = parseFilePath(url);
         const r = db
           .prepare(
-            "INSERT INTO files (name, path, type, url, size, dir, file_name, duration, image_position) VALUES (?,?,?, ?,0,?,?,?,NULL)",
+            "INSERT OR IGNORE INTO files (name, path, type, url, size, dir, file_name, duration, image_position) VALUES (?,?,?, ?,0,?,?,?,NULL)",
           )
           .run(file_name, url, type, url, dir, file_name, duration);
-        ids[i] = Number(r.lastInsertRowid);
+        ids[i] = r.changes > 0 ? Number(r.lastInsertRowid) : null;
+        inserted.files += r.changes;
       };
       mkFile(d.url_image, "image", null, 0);
       mkFile(d.url_music, "audio", d.duration ?? null, 1);
@@ -456,8 +470,11 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
         2,
       );
       updateMusicFiles.run(ids[0], ids[1], ids[2], idMusic);
-      if (Array.isArray(d.lyric) && d.lyric.length > 0) {
-        db.prepare("DELETE FROM lyrics WHERE id_music=?").run(idMusic);
+      if (
+        Array.isArray(d.lyric) &&
+        d.lyric.length > 0 &&
+        !hasLyricFor.get(idMusic)
+      ) {
         for (const ly of d.lyric) {
           let lfid: number | null = null;
           if (ly.url_image) {
@@ -475,10 +492,11 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
                 dir,
                 file_name,
               );
-              lfid = Number(r.lastInsertRowid);
+              inserted.files += r.changes;
+              lfid = r.changes > 0 ? Number(r.lastInsertRowid) : null;
             }
           }
-          insertDetailedLyric.run(
+          inserted.lyrics += insertDetailedLyric.run(
             ly.id_lyric ?? null,
             idMusic,
             ly.lyric ?? "",
@@ -489,7 +507,7 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
             ly.show_slide ? 1 : 0,
             ly.order ?? 0,
             "pt",
-          );
+          ).changes;
         }
       }
     }
@@ -499,26 +517,29 @@ export function rebuildCatalogFromBundle(byName: Map<string, Buffer>): {
     for (const k of albumKeys) {
       const d = load(k);
       for (const m of (d.musics ?? []) as any[]) {
-        db.prepare(
-          "UPDATE albums_musics SET track=? WHERE id_album=? AND id_music=?",
-        ).run(
+        updateTrack.run(
           m.track ?? null,
           Number(k.replace(/^album_|\.json$/g, "")),
           m.id_music,
         );
       }
     }
+    db.exec("COMMIT");
     const counts = (t: string) =>
       (db.prepare(`SELECT count(*) c FROM ${t}`).get() as { c: number }).c;
-    const out = {
+    return {
       categories: counts("categories"),
       musics: counts("musics"),
       files: counts("files"),
+      inserted,
     };
-    return out;
+  } catch (e) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw e;
   } finally {
     db.close();
-    if (existsSync(tmpDbPath)) renameSync(tmpDbPath, target);
   }
 }
 
@@ -701,8 +722,8 @@ export async function executeSyncRun(
     digest: string | null,
     phase: "catalog" | "media" | null,
   ) => {
-    // o rebuild troca o arquivo por rename atômico: handle antigo aponta pro inode
-    // velho (SQLITE_READONLY_DBMOVED só aparece NA ESCRITA) — retry com conexão nova.
+    // aplicação agora é aditiva no DB vivo; retry com conexão nova cobre
+    // edge de conexão stale durante migrations concorrentes no boot.
     const upd = (d: Database.Database) =>
       d
         .prepare(
@@ -766,7 +787,8 @@ export async function executeSyncRun(
     const { byName } = validateBundle(entries, subset);
     applyBundleRaw(byName);
     applied = true;
-    rebuildCatalogFromBundle(byName);
+    // ADR-11: aplicação aditiva no DB vivo — zero DELETE de catálogo
+    const upsert = applyCatalogUpsert(byName);
     // snapshot ≤ 4
     if (DB_PATH() !== ":memory:") {
       mkdirSync(SNAPSHOTS_DIR, { recursive: true });
@@ -788,7 +810,7 @@ export async function executeSyncRun(
     const media = await mirrorMedia(join(DATA_DIR(), "media"));
     finish(
       "completed",
-      { requests, applied, ...media },
+      { requests, applied, inserted: upsert.inserted, ...media },
       null,
       digest,
       media.media_ok ? null : "media",
@@ -800,7 +822,7 @@ export async function executeSyncRun(
       started_by: null,
       started_at: "",
       manifest_digest: digest,
-      result: { requests, applied, ...media },
+      result: { requests, applied, inserted: upsert.inserted, ...media },
     };
   } catch (e) {
     finish("failed", { requests, applied }, sanitizeError(e), digest, null);

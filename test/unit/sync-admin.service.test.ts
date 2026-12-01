@@ -192,6 +192,99 @@ afterEach(async () => {
   for (const k of Object.keys(env)) delete process.env[k];
 });
 
+describe("sync aditivo (SPEC v1.1.0)", () => {
+  function waitForRun(svc: any): Promise<any> {
+    return new Promise((resolve) => {
+      const poll = setInterval(() => {
+        const st = svc.getSyncStatus();
+        if (st.current && st.current.status !== "running") {
+          clearInterval(poll);
+          resolve(st);
+        }
+      }, 100);
+    });
+  }
+
+  it("AC-A1/AC-A3: linha extra fora do bundle SOBREVIVE; item novo entra", async () => {
+    const svc = await import("../../src/v1/custom/sync-admin.service.js");
+    const r1 = svc.triggerSyncRun("admin@test.local");
+    expect("conflict" in r1).toBe(false);
+    await waitForRun(svc);
+    svc._resetLockForTest();
+    // dado local que NÃO existe no bundle (simula produção com dado próprio)
+    const Database = (await import("better-sqlite3")).default;
+    const db = new Database(env.DB_PATH);
+    const before = (db.prepare("SELECT count(*) c FROM musics").get() as any).c;
+    db.prepare(
+      "INSERT INTO musics (id_music, name, id_language) VALUES (999, 'ExtraLocal', 'pt')",
+    ).run();
+    db.close();
+    // bundle v2: adiciona id_music=2
+    entries.set(
+      "pt_musics.json",
+      j("pt_musics.json", [
+        {
+          id_music: 1,
+          name: "M1",
+          lyric: "letra",
+          albums: [{ id_album: 1, pivot: { track: 1 } }],
+        },
+        {
+          id_music: 2,
+          name: "M2",
+          lyric: "letra2",
+          albums: [{ id_album: 1, pivot: { track: 2 } }],
+        },
+      ]),
+    );
+    zipBytes = makeZip([...entries.entries()]);
+    const r2 = svc.triggerSyncRun("admin@test.local");
+    expect("conflict" in r2).toBe(false);
+    const st = (await waitForRun(svc)) as { current: any };
+    expect(st.current.status).toBe("completed");
+    expect(st.current.result.applied).toBe(true);
+    const db2 = new Database(env.DB_PATH, { readonly: true });
+    const count = (sql: string) => (db2.prepare(sql).get() as any).c;
+    // seeds de migrations + M1 + extra(999) + M2(novo): nada removido, +1 novo
+    expect(count("SELECT count(*) c FROM musics")).toBe(before + 2);
+    const extra = db2
+      .prepare("SELECT name FROM musics WHERE id_music=999")
+      .get() as any;
+    expect(extra.name).toBe("ExtraLocal");
+    const m2 = db2
+      .prepare("SELECT name FROM musics WHERE id_music=2")
+      .get() as any;
+    expect(m2.name).toBe("M2");
+    db2.close();
+  });
+
+  it("AC-A2: applyCatalogUpsert idempotente — 2ª aplicação insere 0 linhas", async () => {
+    const { applyCatalogUpsert } = await import(
+      "../../src/v1/custom/sync-admin.service.js"
+    );
+    const byName = new Map(entries);
+    const first = applyCatalogUpsert(byName);
+    expect(first.inserted.musics).toBe(1);
+    expect(first.inserted.categories).toBe(1);
+    const second = applyCatalogUpsert(byName);
+    expect(second.inserted.musics).toBe(0);
+    expect(second.inserted.categories).toBe(0);
+    expect(second.inserted.albums).toBe(0);
+    expect(second.inserted.files).toBe(0);
+    expect(second.inserted.lyrics).toBe(0);
+    const Database = (await import("better-sqlite3")).default;
+    const db = new Database(env.DB_PATH, { readonly: true });
+    const c = (sql: string) => (db.prepare(sql).get() as any).c;
+    // contagens idênticas às da 2ª aplicação (que é no-op): nada duplicado
+    expect(c("SELECT count(*) c FROM musics")).toBe(second.musics);
+    expect(c("SELECT count(*) c FROM files")).toBe(second.files);
+    expect(
+      db.prepare("SELECT 1 FROM lyrics WHERE id_music=1 LIMIT 1").get(),
+    ).toBeTruthy();
+    db.close();
+  });
+});
+
 describe("syncJob service (SPEC v1.0.0)", () => {
   it("run cold aplica bundle e rebuilda o SQLite (RF-06, AC-2/AC-8)", async () => {
     const svc = await import("../../src/v1/custom/sync-admin.service.js");
@@ -211,13 +304,19 @@ describe("syncJob service (SPEC v1.0.0)", () => {
     expect(result.current.result.applied).toBe(true);
     expect(result.current.result.requests).toBe(2);
     expect(result.current.manifest_digest).toMatch(/^[a-f0-9]{64}$/);
-    // SQLite rebuild
+    // SQLite: bundle aplicado aditivamente (seeds de migrations preservados)
     const Database = (await import("better-sqlite3")).default;
     const db = new Database(env.DB_PATH, { readonly: true });
-    expect((db.prepare("SELECT count(*) c FROM musics").get() as any).c).toBe(
-      1,
-    );
-    expect((db.prepare("SELECT count(*) c FROM files").get() as any).c).toBe(2);
+    const m1 = db
+      .prepare("SELECT name FROM musics WHERE id_music=1")
+      .get() as any;
+    expect(m1?.name).toBe("M1");
+    expect(
+      db.prepare("SELECT 1 FROM files WHERE url LIKE '%m1.mp3'").get(),
+    ).toBeTruthy();
+    expect(
+      db.prepare("SELECT 1 FROM files WHERE url LIKE '%img1.png'").get(),
+    ).toBeTruthy();
     db.close();
     // estado schema 2 gravado
     const state = JSON.parse(readFileSync(env.SYNC_STATE_FILE, "utf8"));
