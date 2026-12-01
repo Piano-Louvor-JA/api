@@ -138,6 +138,7 @@ describe("firebaseAuth middleware (RF-003/RF-004)", () => {
       id_user: 42,
       email: "novo@gmail.com",
       display_name: "Novo",
+      email_verified: false,
     });
     expect(upsertCommunityMember).toHaveBeenCalledWith({
       uid: "fb-uid-1",
@@ -194,6 +195,7 @@ describe("firebaseAuth middleware (RF-003/RF-004)", () => {
           id_user: 10,
           email: "fail@gmail.com",
           display_name: "Fail",
+          email_verified: false,
         });
         expect(warning).toHaveBeenCalledWith(
           "[communityMirror] upsert falhou:",
@@ -260,6 +262,7 @@ describe("firebaseAuth middleware (RF-003/RF-004)", () => {
       id_user: 7,
       email: "legacy@test.com",
       display_name: "Legacy",
+      email_verified: false,
     });
   });
 

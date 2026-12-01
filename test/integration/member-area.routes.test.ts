@@ -68,7 +68,10 @@ function fakeAdmin(
 
 const sentMail: { to: string; subject: string }[] = [];
 
-function buildApp(userEmail: string | null) {
+function buildApp(
+  userEmail: string | null,
+  opts?: { emailVerified?: boolean },
+) {
   const fake = fakeFirestore();
   const docs = (fake as unknown as { docs: Map<string, DocData> }).docs;
   setMemberAreaFirestoreForTests(fake as never);
@@ -77,7 +80,12 @@ function buildApp(userEmail: string | null) {
   const h = new Hono();
   const stubAuth: MiddlewareHandler = async (c, next) => {
     if (userEmail)
-      c.set("user", { id_user: 7, email: userEmail, display_name: "M" });
+      c.set("user", {
+        id_user: 7,
+        email: userEmail,
+        display_name: "M",
+        email_verified: opts?.emailVerified ?? true,
+      });
     await next();
   };
   h.use("*", stubAuth);
@@ -281,6 +289,56 @@ describe("A2 members/me", () => {
     const { app } = buildApp("semcadastro@t.com");
     const res = await app.request("/v1/custom/members/me", { headers: HDR });
     expect(res.status).toBe(404);
+  });
+
+  it("F1: email_verified=false → PATCH me 403 com mensagem clara (review rodada 1)", async () => {
+    const email = "membro@t.com";
+    const { app, docs } = buildApp(email, { emailVerified: false });
+    seedMember(docs, {
+      id: email,
+      tenant: "pianolouvorja",
+      email,
+      status: "aprovado",
+      name: "Nome",
+    });
+    const res = await app.request("/v1/custom/members/me", {
+      method: "PATCH",
+      headers: HDR,
+      body: JSON.stringify({ name: "Hack" }),
+    });
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toMatch(/verifique seu e-mail/i);
+    // doc intocado: nenhuma edição gravada
+    expect(docs.get(email)).not.toHaveProperty("profile_edited");
+  });
+
+  it("F1: email_verified=false → upload avatar 403 (não grava arquivo)", async () => {
+    const email = "membro@t.com";
+    const { app, docs } = buildApp(email, { emailVerified: false });
+    setMemberAdminForTests(fakeAdmin(calls, [email]));
+    seedMember(docs, {
+      id: email,
+      tenant: "pianolouvorja",
+      email,
+      status: "aprovado",
+    });
+    const fd = new FormData();
+    fd.append(
+      "file",
+      // 403 dispara antes do parse do arquivo — blob qualquer serve
+      new File([new Uint8Array(2048) as unknown as BlobPart], "eu.png", {
+        type: "image/png",
+      }),
+    );
+    const res = await app.request("/v1/custom/members/me/avatar", {
+      method: "POST",
+      headers: { "x-tenant": "pianolouvorja" },
+      body: fd,
+    });
+    expect(res.status).toBe(403);
+    // seed grava avatar_url: null → continua null (nada gravado)
+    expect((docs.get(email) as { avatar_url: unknown }).avatar_url).toBeNull();
   });
 
   it("PATCH me: whitelist name/bio/github/instagram; ignora roles/status/gm (AC10/roles admin-only)", async () => {

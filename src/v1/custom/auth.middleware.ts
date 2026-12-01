@@ -7,7 +7,13 @@ import { hashToken } from "./auth.service.js";
 // app.ts declara o Hono com essas Variables p/ c.get("user") tipar.
 export type CustomAuthEnv = {
   Variables: {
-    user: { id_user: number; email: string; display_name: string };
+    user: {
+      id_user: number;
+      email: string;
+      display_name: string;
+      /** presente quando auth via Firebase ID token (SPEC área-membro F1) */
+      email_verified?: boolean;
+    };
   };
 };
 

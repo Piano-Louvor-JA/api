@@ -83,7 +83,13 @@ function avatarDir(): string {
 // ── Auth de membro: firebaseAuth (optional) + 401 se anônimo (AC2) ──
 type MemberEnv = {
   Variables: {
-    user?: { id_user: number; email: string; display_name?: string };
+    user?: {
+      id_user: number;
+      email: string;
+      display_name?: string;
+      /** SPEC F1: presente quando auth via Firebase ID token */
+      email_verified?: boolean;
+    };
   };
 };
 
@@ -261,6 +267,7 @@ const patchMeRoute = createRoute({
     },
     400: { content: ErrorJson, description: "Tenant/payload inválido" },
     401: { content: ErrorJson, description: "Não autenticado" },
+    403: { content: ErrorJson, description: "E-mail não verificado (SPEC F1)" },
     404: { content: ErrorJson, description: "Sem cadastro de membro" },
   },
 });
@@ -293,6 +300,7 @@ const avatarRoute = createRoute({
     },
     400: { content: ErrorJson, description: "Formato inválido" },
     401: { content: ErrorJson, description: "Não autenticado" },
+    403: { content: ErrorJson, description: "E-mail não verificado (SPEC F1)" },
     404: { content: ErrorJson, description: "Sem cadastro de membro" },
     413: { content: ErrorJson, description: "Arquivo >2MB" },
   },
@@ -445,6 +453,13 @@ memberAreaRoutes.openapi(patchMeRoute, async (c) => {
   if (!tenant.ok) return c.json({ error: "Tenant inválido" }, 400);
   const user = c.get("user");
   if (!user) return c.json({ error: "Não autenticado" }, 401);
+  // SPEC F1: verificação de e-mail obrigatória antes de editar perfil
+  if (user.email_verified === false) {
+    return c.json(
+      { error: "Verifique seu e-mail antes de editar o perfil" },
+      403,
+    );
+  }
   const email = normalizeEmail(user.email);
   const db = await getDb();
   const found = await findMemberDoc(db, tenant.tenant, email);
@@ -496,6 +511,13 @@ memberAreaRoutes.openapi(avatarRoute, async (c) => {
   if (!tenant.ok) return c.json({ error: "Tenant inválido" }, 400);
   const user = c.get("user");
   if (!user) return c.json({ error: "Não autenticado" }, 401);
+  // SPEC F1: verificação de e-mail obrigatória antes de trocar avatar
+  if (user.email_verified === false) {
+    return c.json(
+      { error: "Verifique seu e-mail antes de trocar o avatar" },
+      403,
+    );
+  }
   const email = normalizeEmail(user.email);
   const db = await getDb();
   const found = await findMemberDoc(db, tenant.tenant, email);

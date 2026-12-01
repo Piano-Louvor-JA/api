@@ -127,6 +127,8 @@ export const firebaseAuth: MiddlewareHandler<CustomAuthEnv> =
           id_user: user.id_user,
           email: user.email,
           display_name: user.display_name,
+          // SPEC área-membro F1: verificação de e-mail obrigatória para editar
+          email_verified: decoded.email_verified === true,
         });
         // SPEC admin-membros v1.0.0: espelho best-effort Auth→community_members.
         // Fire-and-forget, fail-open (erro só gera warn); nunca escreve
