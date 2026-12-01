@@ -162,3 +162,31 @@ export async function isGmMember(
   }
   return lookupConclusive && legacyAdminEmails().has(normalized);
 }
+
+/** Avatar atual aprovado; email-key é autoritativo sobre o hash legado. */
+export async function isPublicMemberAvatar(
+  email: string,
+  path: string,
+): Promise<boolean> {
+  if (!/^custom\/\d+\/membros\/[^/]+\.(?:jpe?g|png|webp)$/i.test(path))
+    return false;
+  const normalized = normalizeEmail(email);
+  if (!normalized) return false;
+  try {
+    const db = await getDb();
+    for (const id of [normalized, memberIdFor("pianolouvorja", normalized)]) {
+      const snap = await db.collection("members").doc(id).get();
+      if (!snap.exists) continue;
+      const member = snap.data();
+      return (
+        member?.tenant_id === "pianolouvorja" &&
+        member.email === normalized &&
+        member.status === "aprovado" &&
+        (member.avatar_url === path || member.avatar_url === `/${path}`)
+      );
+    }
+  } catch {
+    // Sem confirmação do Firestore, o arquivo permanece privado.
+  }
+  return false;
+}
