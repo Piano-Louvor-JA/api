@@ -1,0 +1,482 @@
+{
+  "lang": "en",
+  "translation": "World English Bible (2020 stable)",
+  "abbreviation": "WEBP",
+  "id_bible_version": 100,
+  "id_book_base": 200,
+  "license": "PD",
+  "attribution": "Public Domain — World English Bible",
+  "source_url": "https://ebible.org/find/details.php?id=engwebp",
+  "note": "",
+  "books": 66,
+  "chapters": 1189,
+  "verses": 31098,
+  "files_written": 1189,
+  "problems": [],
+  "warnings": [],
+  "books_detail": [
+    {
+      "book": 1,
+      "name": "The First Book of Moses, Commonly Called Genesis",
+      "chapters": 50,
+      "verses": 1533,
+      "sha256": "d82687d9a5194b2a7c3a2278657a6e6342940d07ad024a86fb79e35f0e87185c"
+    },
+    {
+      "book": 2,
+      "name": "The Second Book of Mosis, Commonly Called Exodus",
+      "chapters": 40,
+      "verses": 1213,
+      "sha256": "e1b4827cbface2c0c8254abad104aa315463e5ad5fc2cc65eac7fe8ad6a27d4a"
+    },
+    {
+      "book": 3,
+      "name": "The Third Book of Mosis, Commonly Called Leviticus",
+      "chapters": 27,
+      "verses": 859,
+      "sha256": "c4e9a0d49d641069356d047dc52d48ca0a5eeab234dabd380bb72f9307a03a72"
+    },
+    {
+      "book": 4,
+      "name": "The Fourth Book of Moses, Commonly Called Numbers",
+      "chapters": 36,
+      "verses": 1288,
+      "sha256": "fd50f2fa0e8550777a3bbcb5bdf4581b5baaf5f46dfd40f5aba2201b3a0c3b36"
+    },
+    {
+      "book": 5,
+      "name": "The Fifth Book of Moses, Commonly Called Deuteronomy",
+      "chapters": 34,
+      "verses": 959,
+      "sha256": "5f782a4ce92dc4a98e0bc169196b0668410f7d1892a66bf78b3deb16a4582183"
+    },
+    {
+      "book": 6,
+      "name": "The Book of Joshua",
+      "chapters": 24,
+      "verses": 658,
+      "sha256": "b05484c5c1cdb082ca5dc1c40f5fba802f9d1541a3f4dd53285c15d6b0aca207"
+    },
+    {
+      "book": 7,
+      "name": "The Book of Judges",
+      "chapters": 21,
+      "verses": 618,
+      "sha256": "897f6147f87fe5fe27a722bf1aa978320df6582304c73416a8546eeb28a25eb8"
+    },
+    {
+      "book": 8,
+      "name": "The Book of Ruth",
+      "chapters": 4,
+      "verses": 85,
+      "sha256": "4cab389f990a174fa6153576b0865248742b2ee8a172283dcfad725c85f0c1fc"
+    },
+    {
+      "book": 9,
+      "name": "The First Book of Samuel",
+      "chapters": 31,
+      "verses": 810,
+      "sha256": "46236a952925fe42ce8136d9ca33b881e85d21fb12d2fb90ae9c5437e18541fa"
+    },
+    {
+      "book": 10,
+      "name": "The Second Book of Samuel",
+      "chapters": 24,
+      "verses": 695,
+      "sha256": "fe4d21fa76d39e2fb526cc7195dc6a5e231cf287c840b877e727fbef147b7d14"
+    },
+    {
+      "book": 11,
+      "name": "The First Book of Kings",
+      "chapters": 22,
+      "verses": 816,
+      "sha256": "3fa3f3d28547fdba321c33670a4fc09774f08403a6ab79194ff07def8540b149"
+    },
+    {
+      "book": 12,
+      "name": "The Second Book of Kings",
+      "chapters": 25,
+      "verses": 719,
+      "sha256": "654831c980a5a5d6af6b0718049217dffcce51ef4174b9a20ddf7eec6f6697f8"
+    },
+    {
+      "book": 13,
+      "name": "The First Book of Chronicles",
+      "chapters": 29,
+      "verses": 942,
+      "sha256": "d9b2e26dd6d03832c635662d15cce587b946f57533e09b15ea10c628edfbe18b"
+    },
+    {
+      "book": 14,
+      "name": "The Second Book of Chronicles",
+      "chapters": 36,
+      "verses": 822,
+      "sha256": "a97294bb00b44bc47cc33d6fe3ea29de939b1fa6b9b781f455bbe904d7cec336"
+    },
+    {
+      "book": 15,
+      "name": "The Book of Ezra",
+      "chapters": 10,
+      "verses": 280,
+      "sha256": "115a1d064e92433d01a8776816f741a48322fa054240546f195f7d89bb3131f3"
+    },
+    {
+      "book": 16,
+      "name": "The Book of Nehemiah",
+      "chapters": 13,
+      "verses": 406,
+      "sha256": "6a951eab2277c28d8d6cbe8d52dd8a71a2f6ace070a3f8f98f3aad090e10e51a"
+    },
+    {
+      "book": 17,
+      "name": "The Book of Esther",
+      "chapters": 10,
+      "verses": 167,
+      "sha256": "078d17cd762d0547f236218f13d0c9072772d35473e9bf2ab918753cc5570861"
+    },
+    {
+      "book": 18,
+      "name": "The Book of Job",
+      "chapters": 42,
+      "verses": 1070,
+      "sha256": "03404c283edf390efa40314bf842d03cffe64ebda1fb054677650135e5081b51"
+    },
+    {
+      "book": 19,
+      "name": "The Psalms",
+      "chapters": 150,
+      "verses": 2461,
+      "sha256": "da5fad5f67fb568d38f5f05cc7d993fc726922f51300f43d3d094f7adcb87acb"
+    },
+    {
+      "book": 20,
+      "name": "The Proverbs",
+      "chapters": 31,
+      "verses": 915,
+      "sha256": "81b2403fa1cead2c2b259639feab75118e72f28ed688e8688f5c1cf397f070de"
+    },
+    {
+      "book": 21,
+      "name": "Ecclesiates or, The Preacher",
+      "chapters": 12,
+      "verses": 222,
+      "sha256": "bd1fd78055334abdfd0909e6ccb2635cb39b15a40cd605483a370da416794a95"
+    },
+    {
+      "book": 22,
+      "name": "The Song of Solomon",
+      "chapters": 8,
+      "verses": 117,
+      "sha256": "fc2ecd88582b4202a63d870c7c6fa843e6e34339f282ae7d65745e50e8301605"
+    },
+    {
+      "book": 23,
+      "name": "The Book of Isaiah",
+      "chapters": 66,
+      "verses": 1292,
+      "sha256": "882ed247366db3d55941a93128265dbcb70f921c121e49dedf682a529a0f1ca8"
+    },
+    {
+      "book": 24,
+      "name": "The Book of Jeremiah",
+      "chapters": 52,
+      "verses": 1364,
+      "sha256": "662e2bbf84d8a88cff41bb27b0943375b4befeca6b033cdb9e5f419b4dec0797"
+    },
+    {
+      "book": 25,
+      "name": "The Lamentations of Jeremiah",
+      "chapters": 5,
+      "verses": 154,
+      "sha256": "99097db3580dd90339538ad4272df1694db5da4316addbee39d2175290b025d4"
+    },
+    {
+      "book": 26,
+      "name": "The Book of Ezekiel",
+      "chapters": 48,
+      "verses": 1273,
+      "sha256": "df7494627bfd27d2aeded6517deabffafdf34e82e59a8a4c67ad874530271b4f"
+    },
+    {
+      "book": 27,
+      "name": "The Book of Daniel",
+      "chapters": 12,
+      "verses": 357,
+      "sha256": "421eba5c66a072410b46c18f21611e8f9b076b6692c22b1c5e5281fc37fcdc76"
+    },
+    {
+      "book": 28,
+      "name": "The Book of Hosea",
+      "chapters": 14,
+      "verses": 197,
+      "sha256": "606b69e1afed068628460f3f27e7dfd7679fc60e26c722695bb7e15e5a615d62"
+    },
+    {
+      "book": 29,
+      "name": "The Book of Joel",
+      "chapters": 3,
+      "verses": 73,
+      "sha256": "4e93919506ce60b75500d38d6cd578253a9516c68874af1560d6fa2b0700d551"
+    },
+    {
+      "book": 30,
+      "name": "The Book of Amos",
+      "chapters": 9,
+      "verses": 146,
+      "sha256": "ff29dc02ced0d98e05a019a2f4b2d71945a30ae92c85cfe5c50ca2918324868f"
+    },
+    {
+      "book": 31,
+      "name": "The Book of Obadiah",
+      "chapters": 1,
+      "verses": 21,
+      "sha256": "96684c78c1afd1515618fcaf05526f79b072c440f304e7cc653763ab667adb85"
+    },
+    {
+      "book": 32,
+      "name": "The Book of Jonah",
+      "chapters": 4,
+      "verses": 48,
+      "sha256": "fc0c9c9deffe27202c5f8d16e3601a5a63fac306219f399ea0a6e812748a1379"
+    },
+    {
+      "book": 33,
+      "name": "The Book of Micah",
+      "chapters": 7,
+      "verses": 105,
+      "sha256": "65f86ac3836319e1ff06a959c7ea0ffb7685867e14ca5347c2e934552866ef98"
+    },
+    {
+      "book": 34,
+      "name": "The Book of Nahum",
+      "chapters": 3,
+      "verses": 47,
+      "sha256": "0bb92ce2bac07fa183793ffa939d661fa6c99594885ff67c2e5f3c076ffbef34"
+    },
+    {
+      "book": 35,
+      "name": "The Book of Habakkuk",
+      "chapters": 3,
+      "verses": 56,
+      "sha256": "84a363821f9b33078e81232c6b9242f416f9212ee440751da9f558c284033490"
+    },
+    {
+      "book": 36,
+      "name": "The Book of Zephaniah",
+      "chapters": 3,
+      "verses": 53,
+      "sha256": "0bef5eab0eec5bb98711d37a1fd8d92ac23836b8bf25cad371a8e25c08f9b167"
+    },
+    {
+      "book": 37,
+      "name": "The Book of Haggai",
+      "chapters": 2,
+      "verses": 38,
+      "sha256": "7bf026ebcee20eba33c08d6470f0a75a21c9bbb4e25b574da6b5e8d8625e1727"
+    },
+    {
+      "book": 38,
+      "name": "The Book of Zechariah",
+      "chapters": 14,
+      "verses": 211,
+      "sha256": "be360093f7c9ca9a5a2e277289596b2af6a95f1673085a97e4bf95ae9f9cb9d6"
+    },
+    {
+      "book": 39,
+      "name": "The Book of Malachi",
+      "chapters": 4,
+      "verses": 55,
+      "sha256": "c5a90233b53c436603b118e7b4fd962debdd4a1008815ebc0ef2b88b1f2f2b18"
+    },
+    {
+      "book": 40,
+      "name": "The Good News According to Matthew",
+      "chapters": 28,
+      "verses": 1071,
+      "sha256": "befd314bc20669ca80745d7dc835406e80b005910968b3eeec212e7098cdbd1e"
+    },
+    {
+      "book": 41,
+      "name": "The Good News According to Mark",
+      "chapters": 16,
+      "verses": 678,
+      "sha256": "92b4fa80d75f130a840e68cc00c1f514338f1188cbac1fb0053dc15b33d3d5fb"
+    },
+    {
+      "book": 42,
+      "name": "The Good News According to Luke",
+      "chapters": 24,
+      "verses": 1150,
+      "sha256": "40d9da254c4f76653c819e8420788460a9d072f93a97e97161c5d35e35cc0f13"
+    },
+    {
+      "book": 43,
+      "name": "The Good News According to John",
+      "chapters": 21,
+      "verses": 879,
+      "sha256": "604868105807a87a3e59715b7640b9e5cb319a59335e9dde1d098ceb0cb62c17"
+    },
+    {
+      "book": 44,
+      "name": "The Acts of the Apostles",
+      "chapters": 28,
+      "verses": 1004,
+      "sha256": "a0ad6da50acca4579c725597421ed279e020b9ca9ff633b46d87faf4ac51588a"
+    },
+    {
+      "book": 45,
+      "name": "Paul’s Letter to the Romans",
+      "chapters": 16,
+      "verses": 433,
+      "sha256": "df132096e93dfa2c044cd3d98464a8a9958991283a43ccfbcd00e70eeb5d0c2d"
+    },
+    {
+      "book": 46,
+      "name": "Paul’s First Letter to the Corinthians",
+      "chapters": 16,
+      "verses": 437,
+      "sha256": "b34ccd3467b5a5cdb2846be218092c9acd9e1f7e8d387ee5472a442ba648c227"
+    },
+    {
+      "book": 47,
+      "name": "Paul’s Second Letter to the Corinthians",
+      "chapters": 13,
+      "verses": 257,
+      "sha256": "f76381614b0366125fc22236abef6e64642f95008e46fdeef01761b060c81a39"
+    },
+    {
+      "book": 48,
+      "name": "Paul’s Letter to the Galatians",
+      "chapters": 6,
+      "verses": 149,
+      "sha256": "32d1dfdad23c53e4083c024bc77c56a5169bd6867c952826f1a43589077590bd"
+    },
+    {
+      "book": 49,
+      "name": "Paul’s Letter to the Ephesians",
+      "chapters": 6,
+      "verses": 155,
+      "sha256": "cb1bfb31836f8f04bd93f6017ab5619b95592a5c5a42daf4d6d8a90d7da68b6e"
+    },
+    {
+      "book": 50,
+      "name": "Paul’s Letter to the Philippians",
+      "chapters": 4,
+      "verses": 104,
+      "sha256": "5d2da191a2cef2846536d2b9370fdbb565d25690d332b769e4668f1ac0018e47"
+    },
+    {
+      "book": 51,
+      "name": "Paul’s Letter to the Colossians",
+      "chapters": 4,
+      "verses": 95,
+      "sha256": "6535dfefdff780a4c84fb122a16dbf6aebc3824df764b52ac27eac1b0f6bd26c"
+    },
+    {
+      "book": 52,
+      "name": "Paul’s First Letter to the Thessalonians",
+      "chapters": 5,
+      "verses": 89,
+      "sha256": "3d0eff3f69be02dff5c976e04a9a3508d57ba7c238eea0537c4be780fcecc74e"
+    },
+    {
+      "book": 53,
+      "name": "Paul’s Second Letter to the Thessalonians",
+      "chapters": 3,
+      "verses": 47,
+      "sha256": "0993d397cb689aa8986d31dd76275e81b49ba72273e0b311e8e0db6d13e8c7ec"
+    },
+    {
+      "book": 54,
+      "name": "Paul’s First Letter to Timothy",
+      "chapters": 6,
+      "verses": 113,
+      "sha256": "84f9ff127f01f3316caf82c67561511eee658ecb730c8cf4bd0a68ec2b1847ec"
+    },
+    {
+      "book": 55,
+      "name": "Paul’s Second Letter to Timothy",
+      "chapters": 4,
+      "verses": 83,
+      "sha256": "fe07fc16f9e54ffd93940001f6e275e65a123e88adc09aa87794adf0ba39246b"
+    },
+    {
+      "book": 56,
+      "name": "Paul’s Letter to Titus",
+      "chapters": 3,
+      "verses": 46,
+      "sha256": "288777f12e87d2ef3726b25e960f48859ce7dd8668c07a6fb3dc727773b450a2"
+    },
+    {
+      "book": 57,
+      "name": "Paul’s Letter to Philemon",
+      "chapters": 1,
+      "verses": 25,
+      "sha256": "1e2df75beb795ada1467d5e6658aa50b3d17d17d32ceb0337d2fc19e7025e0cc"
+    },
+    {
+      "book": 58,
+      "name": "The Letter to the Hebrews",
+      "chapters": 13,
+      "verses": 303,
+      "sha256": "bee5c2471dcbc98811d31adcf26038e17ca798da00c839f44b235aac86a069b8"
+    },
+    {
+      "book": 59,
+      "name": "The Letter from James",
+      "chapters": 5,
+      "verses": 108,
+      "sha256": "4182718dd476fd177a6d7a05b9c7c25df5aa4371451aa5d0ad9f61adc755464a"
+    },
+    {
+      "book": 60,
+      "name": "Peter’s First Letter",
+      "chapters": 5,
+      "verses": 105,
+      "sha256": "62f7603a7a359d9e19f849bd61919030a36313cf90fbbe32448b5d9fd1ca989a"
+    },
+    {
+      "book": 61,
+      "name": "Peter’s Second Letter",
+      "chapters": 3,
+      "verses": 61,
+      "sha256": "73b5d92fde61f27a53dbbf6b1b84e2f5e6ec3abd6ce4d19e97a79013a5655a28"
+    },
+    {
+      "book": 62,
+      "name": "John’s First Letter",
+      "chapters": 5,
+      "verses": 105,
+      "sha256": "86e92e514613502b8998f0fb72fabf77befe9a6ce05ecfec8461699c0dc83906"
+    },
+    {
+      "book": 63,
+      "name": "John’s Second Letter",
+      "chapters": 1,
+      "verses": 13,
+      "sha256": "53c34e43c6fe7fe342a1feca802760d1a7c7fb415886ea701f72b675b374ade1"
+    },
+    {
+      "book": 64,
+      "name": "John’s Third Letter",
+      "chapters": 1,
+      "verses": 14,
+      "sha256": "94db0b6baafb97f8154f1eccab3ef40a1629da28603b0fb14bb38d68d7452824"
+    },
+    {
+      "book": 65,
+      "name": "The Letter from Jude",
+      "chapters": 1,
+      "verses": 25,
+      "sha256": "601f97a925d62570964e30878c09493f04dab07a8cb802a9e669a80410cdb130"
+    },
+    {
+      "book": 66,
+      "name": "The Revelation to John",
+      "chapters": 22,
+      "verses": 404,
+      "sha256": "192b0e01a6ef33f4dc0df95e51d5eda8b4ff15d222195580c13a7d22b0ff0d33"
+    }
+  ],
+  "source_sha256": "a78b49d0faf717d128ff95ed89c237722197eaf70ba4f0c169d708795a43964d"
+}

@@ -1,0 +1,482 @@
+{
+  "lang": "pl",
+  "translation": "Święta Biblia (Updated Gdansk 2018)",
+  "abbreviation": "UBG",
+  "id_bible_version": 106,
+  "id_book_base": 596,
+  "license": "cc-by-nd",
+  "attribution": "© 2018 Fundacja Wrota Nadziei — verbatim redistribution only",
+  "source_url": "https://ebible.org/find/details.php?id=polubg",
+  "note": "cc-by-nd: No-Derivatives — texto distribuído verbatim",
+  "books": 66,
+  "chapters": 1189,
+  "verses": 31102,
+  "files_written": 1189,
+  "problems": [],
+  "warnings": [],
+  "books_detail": [
+    {
+      "book": 1,
+      "name": "Księga Rodzaju",
+      "chapters": 50,
+      "verses": 1533,
+      "sha256": "ca95a35d4fccb7f7147ba1e0b4ba07a9d3aa458e55729ea0f1a554da7f76bc62"
+    },
+    {
+      "book": 2,
+      "name": "Wyjścia",
+      "chapters": 40,
+      "verses": 1213,
+      "sha256": "303e8de3b37d1da4a1eeb0be6c5e4419639a16176189b2473e2d5ceb997bba72"
+    },
+    {
+      "book": 3,
+      "name": "Księga Kapłańska",
+      "chapters": 27,
+      "verses": 859,
+      "sha256": "94eeb1441455a1f573eb0662753a12f589148182a0178f6954ff14a235b6f48a"
+    },
+    {
+      "book": 4,
+      "name": "Księga Liczb",
+      "chapters": 36,
+      "verses": 1288,
+      "sha256": "c37eca2754cdd39e1f142188f5986225e1714416bc3570c184fa125cfc7484a9"
+    },
+    {
+      "book": 5,
+      "name": "Księga Powtórzonego Prawa",
+      "chapters": 34,
+      "verses": 959,
+      "sha256": "f56d92a56ba53f2fecf7bdc47aab086ef0e2290bf8e497ebb4fe6962722a991c"
+    },
+    {
+      "book": 6,
+      "name": "Księga Jozuego",
+      "chapters": 24,
+      "verses": 658,
+      "sha256": "6910fa26aee69dfd25f046561dbf519eeb2b58e0cc51d697b40ee3663289aabf"
+    },
+    {
+      "book": 7,
+      "name": "Księga Sędziów",
+      "chapters": 21,
+      "verses": 618,
+      "sha256": "f80f45440210dd15a93703bc75eef2f304d7bccacdf475e70f0138bb69e81bac"
+    },
+    {
+      "book": 8,
+      "name": "Księga Rut",
+      "chapters": 4,
+      "verses": 85,
+      "sha256": "2df52fe969d8a72c7c7c4e75036dde82a5a1ff028fcc8fb932d77b1723a753f6"
+    },
+    {
+      "book": 9,
+      "name": "I Księga Samuela",
+      "chapters": 31,
+      "verses": 810,
+      "sha256": "8be298e4030a06332c1894d08bffa203c4fec99c5dd027c37146d3cacbc667a6"
+    },
+    {
+      "book": 10,
+      "name": "II Księga Samuela",
+      "chapters": 24,
+      "verses": 695,
+      "sha256": "6ca92f6c143cf48a717e7f905c7568877e1ef7add98a279c4613e94d2692e682"
+    },
+    {
+      "book": 11,
+      "name": "I Księga Królewska",
+      "chapters": 22,
+      "verses": 816,
+      "sha256": "c962793ac64a79b251f0f246b4552a88d729cf328802bebeb7cce77215c98144"
+    },
+    {
+      "book": 12,
+      "name": "II Księga Królewska",
+      "chapters": 25,
+      "verses": 719,
+      "sha256": "a742608dd42da4f43a2f26648c699483f72162b09d00e806448b74205bf4cadd"
+    },
+    {
+      "book": 13,
+      "name": "I Księga Kronik",
+      "chapters": 29,
+      "verses": 942,
+      "sha256": "21aba90dc208decf602d74b131245455222845a3a1acab3428ce375c4d5a51c0"
+    },
+    {
+      "book": 14,
+      "name": "II Księga Kronik",
+      "chapters": 36,
+      "verses": 822,
+      "sha256": "40473f0d891c7f20fa94f793e52b6a637c739ec36754345c86ec2c5cff7d1682"
+    },
+    {
+      "book": 15,
+      "name": "Księga Ezdrasza",
+      "chapters": 10,
+      "verses": 280,
+      "sha256": "eacedc8a2c7c4989478f085aaa42c9f5749e8289d33d7bebc4163cb4b12d1b45"
+    },
+    {
+      "book": 16,
+      "name": "Księga Nehemiasza",
+      "chapters": 13,
+      "verses": 406,
+      "sha256": "f6c7012f15b8df1b902f91a23816ee439e83b5780af0204ffcb1b382d385483e"
+    },
+    {
+      "book": 17,
+      "name": "Księga Estery",
+      "chapters": 10,
+      "verses": 167,
+      "sha256": "4696dfbb01958947965b8d4c291145ef4cbf7249956144b11a5e679d2405d27a"
+    },
+    {
+      "book": 18,
+      "name": "Księga Hioba",
+      "chapters": 42,
+      "verses": 1070,
+      "sha256": "8e3aa03a646f0f6987f746d1a122402b5bd46cf1deceb6b4a2713ad213f214cc"
+    },
+    {
+      "book": 19,
+      "name": "Księga Psalmów",
+      "chapters": 150,
+      "verses": 2461,
+      "sha256": "458ba8a6862d2ab6e3c08981bf5c4828a4692c53edc58eb54f9d6bbd2287527c"
+    },
+    {
+      "book": 20,
+      "name": "Księga Przysłów",
+      "chapters": 31,
+      "verses": 915,
+      "sha256": "39b712b28144a7afa6533d6967f5e77754f8f4f6478aef741559028a8a894875"
+    },
+    {
+      "book": 21,
+      "name": "Księga Kaznodziei",
+      "chapters": 12,
+      "verses": 222,
+      "sha256": "480aabe3a16f6ddde32ae7b0dae43a495c432eb52f96857900c61db07a7c1c8f"
+    },
+    {
+      "book": 22,
+      "name": "Pieśń nad Pieśniami",
+      "chapters": 8,
+      "verses": 117,
+      "sha256": "7ef5d8b628a6c80d2f878476340a71abc9f9b5d9400da0cb7f0260c70f2709c9"
+    },
+    {
+      "book": 23,
+      "name": "Księga Izajasza",
+      "chapters": 66,
+      "verses": 1292,
+      "sha256": "5b1ac4f190724fcf7d41ef116fb225332527fe206363fc32de70ca1a8b1acaa2"
+    },
+    {
+      "book": 24,
+      "name": "Księga Jeremiasza",
+      "chapters": 52,
+      "verses": 1364,
+      "sha256": "cbd48059e98e94bfdf7b918e55fb5b6db38b1142690619298ce46e3761924d2b"
+    },
+    {
+      "book": 25,
+      "name": "Lamentacje",
+      "chapters": 5,
+      "verses": 154,
+      "sha256": "9e5101ee3f991fc1c54c8c5756251e660f624f64c491e6afc70872ff4d8b4b17"
+    },
+    {
+      "book": 26,
+      "name": "Księga Ezechiela",
+      "chapters": 48,
+      "verses": 1273,
+      "sha256": "16e3a051296c205ad1f25c3e74444bd30354fd9198e77f6ff8a9b2fbf567b3a7"
+    },
+    {
+      "book": 27,
+      "name": "Księga Daniela",
+      "chapters": 12,
+      "verses": 357,
+      "sha256": "c3263704d184e7e3a22c228d20369f94bd9c7434db310b5d7a216b1d0f58a9d7"
+    },
+    {
+      "book": 28,
+      "name": "Księga Ozeasza",
+      "chapters": 14,
+      "verses": 197,
+      "sha256": "36493c36c4a756bab5f2e2b04d42dd0183c08edf957d3834ed42d6afb5929a8c"
+    },
+    {
+      "book": 29,
+      "name": "Księga Joela",
+      "chapters": 3,
+      "verses": 73,
+      "sha256": "de03e937745ddd8057b8ca0bace0f874277eb7a7ed5cc6ff3c918a0fd29588d7"
+    },
+    {
+      "book": 30,
+      "name": "Księga Amosa",
+      "chapters": 9,
+      "verses": 146,
+      "sha256": "abe696d04f483640f3567f2e2e6f69087e2db0bafc993ffb5d7f36349cf4fa29"
+    },
+    {
+      "book": 31,
+      "name": "Księga Abdiasza",
+      "chapters": 1,
+      "verses": 21,
+      "sha256": "4088895de2543f7608ff251888d66fe94fd78fd4dd5fa6c15a8ad22431a464fd"
+    },
+    {
+      "book": 32,
+      "name": "Księga Jonasza",
+      "chapters": 4,
+      "verses": 48,
+      "sha256": "11a7b3d2a9409a1670e461e8ff27c454693a969fcf80479fcc439e053c494039"
+    },
+    {
+      "book": 33,
+      "name": "Księga Micheasza",
+      "chapters": 7,
+      "verses": 105,
+      "sha256": "ba70a705ef2558256031a599552e0e2710763103c86983e1e729077299ca522f"
+    },
+    {
+      "book": 34,
+      "name": "Księga Nahuma",
+      "chapters": 3,
+      "verses": 47,
+      "sha256": "3e01fb0da4f570b738a036736b371e720469b61897de8b86b04ea33777dac007"
+    },
+    {
+      "book": 35,
+      "name": "Księga Habakuka",
+      "chapters": 3,
+      "verses": 56,
+      "sha256": "8dabc1d205d661f10549e7ed6c3d59287cc562b38b92c591e8e6d5f2066bbd5e"
+    },
+    {
+      "book": 36,
+      "name": "Księga Sofoniasza",
+      "chapters": 3,
+      "verses": 53,
+      "sha256": "8d6b21319a4c0d4ac22f021fbdf4f7c03423a857ecc7a447093f0abdf9078a5f"
+    },
+    {
+      "book": 37,
+      "name": "Księga Aggeusza",
+      "chapters": 2,
+      "verses": 38,
+      "sha256": "5438e6fe26b2e7bad87142dfa37f33b6cb58409b211252af4dd8b3c26130b476"
+    },
+    {
+      "book": 38,
+      "name": "Księga Zachariasza",
+      "chapters": 14,
+      "verses": 211,
+      "sha256": "0b11295970e91a2167dd647eab2d02f07167e66c97eac4875117026991255727"
+    },
+    {
+      "book": 39,
+      "name": "Księga Malachiasza",
+      "chapters": 4,
+      "verses": 55,
+      "sha256": "0b98d9c4e28cd427bd6c38494bdcca5991d0e24c395eb5acfd908764a117d51f"
+    },
+    {
+      "book": 40,
+      "name": "Ewangelia Mateusza",
+      "chapters": 28,
+      "verses": 1071,
+      "sha256": "c380ed367bd7386744db8da49c69a7f496883b9185acfabc2bb24b582d62b822"
+    },
+    {
+      "book": 41,
+      "name": "Ewangelia Marka",
+      "chapters": 16,
+      "verses": 678,
+      "sha256": "4bf71d9956c6693884a60c399bc3182f5ccde19f2305f93e0b382ae9ee7b36b6"
+    },
+    {
+      "book": 42,
+      "name": "Ewangelia Łukasza",
+      "chapters": 24,
+      "verses": 1151,
+      "sha256": "f0804f15907b77b8b0f6704426189bed777c40d4f972716b7e58883c781a826b"
+    },
+    {
+      "book": 43,
+      "name": "Ewangelia Jana",
+      "chapters": 21,
+      "verses": 879,
+      "sha256": "a2a676ba8bd815eadbade56e59873afc0ffaa79836a7beda97560db7038d2e74"
+    },
+    {
+      "book": 44,
+      "name": "Dzieje Apostolskie",
+      "chapters": 28,
+      "verses": 1007,
+      "sha256": "fee9737b5480449b5ad2531a19c7370ba901ebd904d8596f06444546c17beb68"
+    },
+    {
+      "book": 45,
+      "name": "List do Rzymian",
+      "chapters": 16,
+      "verses": 433,
+      "sha256": "79fea47634c8842401642bab19d3df7f5f87ba31900e42acecad95e1e1bc6693"
+    },
+    {
+      "book": 46,
+      "name": "I List do Koryntian",
+      "chapters": 16,
+      "verses": 437,
+      "sha256": "0d8fe21fd22021c12d58559d631d9fe49df073545f7d144b7a245d748dd1f6da"
+    },
+    {
+      "book": 47,
+      "name": "II List do Koryntian",
+      "chapters": 13,
+      "verses": 257,
+      "sha256": "275f7292f3a5aa73f03993fda9a25d3795242cfaa729074238a707e37bf74f0e"
+    },
+    {
+      "book": 48,
+      "name": "List do Galacjan",
+      "chapters": 6,
+      "verses": 149,
+      "sha256": "db9a2fdf825fdad2e2a3a3558542e4c78a20aa74859f85f7127a53eed2ca9337"
+    },
+    {
+      "book": 49,
+      "name": "List do Efezjan",
+      "chapters": 6,
+      "verses": 155,
+      "sha256": "f79b2b2723f39e505d42fdcac9c51d382a9605be3b61c95837f63d6a0f927e34"
+    },
+    {
+      "book": 50,
+      "name": "List do Filipian",
+      "chapters": 4,
+      "verses": 104,
+      "sha256": "cac66d00b63f93e0cc6292e3cd6294cc276a0fab2ca50860983ccf9144e991a4"
+    },
+    {
+      "book": 51,
+      "name": "List do Kolosan",
+      "chapters": 4,
+      "verses": 95,
+      "sha256": "9f0522f48591c13747aa2b84ae143a430b5be99100393ae4dac875613cae7115"
+    },
+    {
+      "book": 52,
+      "name": "I List do Tesaloniczan",
+      "chapters": 5,
+      "verses": 89,
+      "sha256": "f047e0a0fffce259ac28e7f0198112cd8cdec15d12017c6769f906668dd3ac2b"
+    },
+    {
+      "book": 53,
+      "name": "II List do Tesaloniczan",
+      "chapters": 3,
+      "verses": 47,
+      "sha256": "3112d0e152866471147406f2711dc1ad12d3be14248a2612202a4aa7f9729df3"
+    },
+    {
+      "book": 54,
+      "name": "I List do Tymoteusza",
+      "chapters": 6,
+      "verses": 113,
+      "sha256": "9b7bf8930729d7478e7cb7a89778da2352f54dc509910666686207a485128cef"
+    },
+    {
+      "book": 55,
+      "name": "II List do Tymoteusza",
+      "chapters": 4,
+      "verses": 83,
+      "sha256": "6d1bfc79be5e1f471a76a7f8da9cc5dfd529c103c4f60f5081ce23a76d957854"
+    },
+    {
+      "book": 56,
+      "name": "List do Tytusa",
+      "chapters": 3,
+      "verses": 46,
+      "sha256": "dcb4ceb63314b526d9450f49edb5664f20258ced6f3b9b339ea6c153781fd3e5"
+    },
+    {
+      "book": 57,
+      "name": "List do Filemona",
+      "chapters": 1,
+      "verses": 25,
+      "sha256": "1792cf2fdacd56a9260287f0783cd7d854ce538e741f07174423b43751e37890"
+    },
+    {
+      "book": 58,
+      "name": "List do Hebrajczyków",
+      "chapters": 13,
+      "verses": 303,
+      "sha256": "bd120081a5c46b8f072c150170fde464530e6da133ab5255096e890014803ee8"
+    },
+    {
+      "book": 59,
+      "name": "List Jakuba",
+      "chapters": 5,
+      "verses": 108,
+      "sha256": "07a4884a0c716d35501f69f731832bb4ea67554436ff4257faa250a2d19767d7"
+    },
+    {
+      "book": 60,
+      "name": "I List Piotra",
+      "chapters": 5,
+      "verses": 105,
+      "sha256": "33d5e87fef9b78718277e642ff3dafeceb9b40dc0c0833fc1be50de4d0fbc534"
+    },
+    {
+      "book": 61,
+      "name": "II List Piotra",
+      "chapters": 3,
+      "verses": 61,
+      "sha256": "517b2174aca959e6d20ada4891252cc81f6fe570d57d68adfd621ca23e16637c"
+    },
+    {
+      "book": 62,
+      "name": "I List Jana",
+      "chapters": 5,
+      "verses": 105,
+      "sha256": "97f21fe636a2ceaf21fbfcb9ed0177f1d6df24f052cfe212f128e67eb56f136f"
+    },
+    {
+      "book": 63,
+      "name": "II List Jana",
+      "chapters": 1,
+      "verses": 13,
+      "sha256": "08690a1c44487a5e4026ef3ef6acd1a43af241da9d9bbe0fe511ceb8541b8cd2"
+    },
+    {
+      "book": 64,
+      "name": "III List Jana",
+      "chapters": 1,
+      "verses": 14,
+      "sha256": "b4fa49355c829a81a8ea1842eed16afaac2c8e78e05fc0049f2102b14c9d8a31"
+    },
+    {
+      "book": 65,
+      "name": "List Judy",
+      "chapters": 1,
+      "verses": 25,
+      "sha256": "bff4c651b21414d2b4fc507976a82df620d68a6d3ff442af82e8526370529d9a"
+    },
+    {
+      "book": 66,
+      "name": "Objawienie Jana",
+      "chapters": 22,
+      "verses": 404,
+      "sha256": "515b7679a0fc584f873c8145dd4dad5859e7267d0479cba2cac6f6bc4f61c7de"
+    }
+  ],
+  "source_sha256": "e86daaba9b4201238b6735c8bfc1d21b69429c9151685133dc22d9f5f81e9aaa"
+}

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { readFile as fsReadFile, stat as fsStat } from "node:fs/promises";
@@ -10,6 +11,13 @@ import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { getDb } from "../db/connection.js";
 import { resolveBibleCacheDir } from "../lib/bibleCacheDir.js";
+import {
+  MULTILINGUE_LANGS,
+  multilingueLangForVersion,
+  readBibleCatalogFile,
+  readBibleChapterEntry,
+  tarballStamp,
+} from "../lib/bibleTarball.js";
 import {
   contentEtag,
   isNotModified,
@@ -23,8 +31,16 @@ import {
   Semaphore,
 } from "../lib/mirrorGuard.js";
 import { fetchUpstream, UpstreamError } from "../lib/upstream.js";
+import {
+  type CustomAuthEnv,
+  optionalAuth,
+} from "../v1/custom/auth.middleware.js";
+import { firebaseAuth } from "../v1/custom/firebase-auth.middleware.js";
 
-export const compatRoutes = new Hono();
+export const compatRoutes = new Hono<CustomAuthEnv>();
+
+compatRoutes.use("/file/custom/*", optionalAuth);
+compatRoutes.use("/file/custom/*", firebaseAuth);
 
 const UPSTREAM = process.env.UPSTREAM_API ?? "https://api.louvorja.workers.dev";
 
@@ -177,15 +193,49 @@ compatRoutes.get("/json_db", (c) => {
       path: "/db/es_bible_version",
       hash: "static",
     },
+    ...[
+      "en",
+      "fr",
+      "ru",
+      "uk",
+      "it",
+      "nl",
+      "pl",
+      "tr",
+      "ja",
+      "ko",
+      "zh",
+      "ar",
+      "hi",
+    ].flatMap((lang) => [
+      {
+        file: `${lang}_bible_book.json`,
+        table: `${lang}_bible_book`,
+        path: `/db/${lang}_bible_book`,
+        hash: "static",
+      },
+      {
+        file: `${lang}_bible_version.json`,
+        table: `${lang}_bible_version`,
+        path: `/db/${lang}_bible_version`,
+        hash: "static",
+      },
+    ]),
   ]);
 });
 
 // ==============================================
 // GET /json_db/:file — router generico que faz parse do filename
 // ==============================================
+// Idiomas da Bíblia multilíngue (migration 040, ebible-to-piano).
+// pt/es têm tratamento legacy (fallbacks do ecossistema); os demais são
+// servidos direto do banco após a migration.
+const BIBLE_LANGS = "pt|es|en|fr|ru|uk|it|nl|pl|tr|ja|ko|zh|ar|hi";
+
 // Listas do catálogo cujo GET monta um JSON pesado a partir do banco.
-const JSON_DB_LIST_RE =
-  /^(pt|es|en)_(musics|categories|hymnal|hymnal_1996|bible_book|bible_version)$/;
+const JSON_DB_LIST_RE = new RegExp(
+  `^(${BIBLE_LANGS})_(musics|categories|hymnal|hymnal_1996|bible_book|bible_version)$`,
+);
 
 compatRoutes.get("/json_db/:file", async (c) => {
   const file = c.req.param("file");
@@ -386,35 +436,66 @@ compatRoutes.get("/json_db/:file", async (c) => {
     return handleAlbumDetail(c, db, idAlbum);
   }
 
-  // pt_bible_book / es_bible_book
-  const bookLangMatch = file.match(/^(pt|es)_bible_book$/);
+  // {lang}_bible_book — catálogo por idioma (15 langs, migration 040)
+  const bookLangMatch = file.match(new RegExp(`^(${BIBLE_LANGS})_bible_book$`));
   if (bookLangMatch) {
     const lang = bookLangMatch[1];
+    // SPEC-v2 §4.2: catálogo multi-versão do arquivo empacotado (v1 em
+    // [0], livros concatenados) para os idiomas com 2ª+ versão servidos
+    // por tarball. pt/es legados seguem o fluxo DB/fallback (capítulos das
+    // novas versões 200/205/206 resolvem pelo MULTI_VERSION_TO_LANG).
+    if (lang !== "pt" && lang !== "es") {
+      const multi = readBibleCatalogFile(lang, "bible_book");
+      if (multi) return c.json(JSON.parse(multi));
+    }
+    // pt/es legados: só os ranges v1 (id_book < 2000) — SPEC-v2 adiciona
+    // livros 2000+ desses idiomas no DB (migration 041), mas a rota legada
+    // não muda contrato; capítulos das versões novas resolvem pelo tarball.
+    const legacyBookFilter =
+      lang === "pt" || lang === "es"
+        ? " AND (id_book < 2000 OR id_book > 3399)"
+        : "";
     const books = db
       .prepare(
         `SELECT id_book AS id_bible_book, book_number, name, chapters, abbreviation, testament, keywords, color
-         FROM bible_books WHERE id_language = ? ORDER BY book_number`,
+         FROM bible_books WHERE id_language = ?${legacyBookFilter} ORDER BY book_number`,
       )
       .all(lang);
     // PT: resposta direta do DB (mesmo vazia — contrato do espelho).
     // ES: se o catálogo ainda não estiver populado (migration 027), usa o
     // fallback do ecossistema em vez de devolver [] (issue api#76).
     if (books.length > 0 || lang === "pt") return c.json(books);
-    return await serveEsBibleBookFallback(c);
+    if (lang === "es") return await serveEsBibleBookFallback(c);
+    return c.json([]); // idioma novo sem migration aplicada
   }
 
-  // pt_bible_version / es_bible_version
-  const versionLangMatch = file.match(/^(pt|es)_bible_version$/);
+  // {lang}_bible_version — catálogo por idioma (15 langs, migration 040)
+  const versionLangMatch = file.match(
+    new RegExp(`^(${BIBLE_LANGS})_bible_version$`),
+  );
   if (versionLangMatch) {
     const lang = versionLangMatch[1];
+    // SPEC-v2 §4.2: catálogo multi-versão (v1 em [0]). pt/es legados
+    // seguem o fluxo DB/fallback.
+    if (lang !== "pt" && lang !== "es") {
+      const multi = readBibleCatalogFile(lang, "bible_version");
+      if (multi) return c.json(JSON.parse(multi));
+    }
+    // SPEC-v2: exclui apenas os ids novos (200-213) das rotas legadas;
+    // ids arbitrários de terceiros (ex. '1234567' em testes) continuam.
+    const legacyVerFilter =
+      lang === "pt" || lang === "es"
+        ? " AND (CAST(id_version AS INTEGER) < 200 OR CAST(id_version AS INTEGER) > 299)"
+        : "";
     const versions = db
       .prepare(
-        `SELECT id_version AS id_bible_version, name, abbreviation FROM bible_versions WHERE language = ? ORDER BY name`,
+        `SELECT id_version AS id_bible_version, name, abbreviation FROM bible_versions WHERE language = ?${legacyVerFilter} ORDER BY name`,
       )
       .all(lang)
       .map((row) => withVersionAbbreviation(row as Record<string, unknown>));
     if (versions.length > 0 || lang === "pt") return c.json(versions);
-    return c.json(ES_BIBLE_VERSIONS_FALLBACK);
+    if (lang === "es") return c.json(ES_BIBLE_VERSIONS_FALLBACK);
+    return c.json([]);
   }
 
   // bible_{version}_{book}_{chapter} — lazy proxy
@@ -580,6 +661,10 @@ export function sanitizeBibleChapter(
   for (const [verse, raw] of Object.entries(chapter)) {
     if (typeof raw !== "string") continue;
     const text = raw
+      // anotações Strong da fonte v1 (WEB en 100 / es 101):
+      // `palavra|strong="H1234"*` ou `palavra|strong="H1234"` — preserva a
+      // palavra e qualquer outro uso legítimo de `|` (repro 29/11/2026)
+      .replace(/\|strong="[^"]*"\*?/g, "")
       .replace(/<\/?J>/g, "")
       .replace(/\n {2}- {2}/g, "\n")
       .trim();
@@ -599,16 +684,76 @@ function chapterForCache(data: string): unknown {
 
 // ==============================================
 // Handler: bible chapter (lazy proxy com cache)
+// HOTFIX t_b3824cb7: versões multilíngues (100-112) são servidas do tarball
+// local — SEM upstream (o worker só tem pt). Chave com versão desconhecida
+// devolve 404 sem tocar o upstream (padrão SEC-143 do mirror).
 // ==============================================
+const bibleNegativeCache = new NegativeCache(5 * 60_000, 10_000);
+
+function multilingueLang(_c: any, version: string): string | null {
+  // Mapa estático (migration 040) primeiro; DB como autoridade se povoado.
+  const lang = multilingueLangForVersion(version);
+  if (lang) return lang;
+  try {
+    const row = getDb()
+      .prepare("SELECT language FROM bible_versions WHERE id_version = ?")
+      .get(version) as { language: string } | undefined;
+    // Só vale se for idioma com tarball (ex.: 'tt' de teste cai fora)
+    if (row && MULTILINGUE_LANGS.has(row.language)) return row.language;
+  } catch {
+    // DB indisponível: segue com o mapa estático (lang já é null aqui)
+  }
+  return null;
+}
+
 async function handleBibleChapter(c: any, cacheKey: string) {
   const cacheDir = resolveBibleCacheDir();
   mkdirSync(cacheDir, { recursive: true });
   const cacheFile = join(cacheDir, `${cacheKey}.json`);
+  const version = cacheKey.match(/^bible_(\d+)_/)?.[1];
+  const tarLang = version ? multilingueLang(c, version) : null;
 
-  // Serve from local cache if available
-  if (existsSync(cacheFile)) {
+  // Cache de disco multilíngue: carimbo do tarball valida o arquivo velho.
+  // Trocar o tarball (deploy de blobs novos) invalida o cache de disco.
+  const stampFile = tarLang ? join(cacheDir, `${cacheKey}.tarstamp`) : null;
+  if (tarLang && stampFile && existsSync(cacheFile)) {
+    const stamp = tarballStamp(tarLang);
+    // stamp ausente no disco = cache de versão antiga → invalida
+    if (
+      !stamp ||
+      !existsSync(stampFile) ||
+      readFileSync(stampFile, "utf-8") !== stamp
+    ) {
+      rmSync(cacheFile, { force: true });
+      rmSync(stampFile, { force: true });
+    } else {
+      const cached = readFileSync(cacheFile, "utf-8");
+      return c.json(JSON.parse(cached));
+    }
+  } else if (existsSync(cacheFile)) {
+    // Serve from local cache if available (fluxo pt/upstream)
     const cached = readFileSync(cacheFile, "utf-8");
     return c.json(JSON.parse(cached));
+  }
+
+  // Cache negativo: 404 conhecido não re-martela a fonte (upstream ou tarball)
+  if (bibleNegativeCache.has(cacheKey)) {
+    return c.json({ error: "Arquivo nao encontrado!" }, 404);
+  }
+
+  // Versões multilíngues: tarball local, sem upstream
+  if (tarLang) {
+    const raw = readBibleChapterEntry(tarLang, `${cacheKey}.json`);
+    if (raw !== null) {
+      const body = chapterForCache(raw);
+      writeFileSync(cacheFile, JSON.stringify(body), "utf-8");
+      const stamp = tarballStamp(tarLang);
+      if (stamp && stampFile) writeFileSync(stampFile, stamp, "utf-8");
+      return c.json(body);
+    }
+    // tarball existe mas o capítulo não — 404 definitivo (sem upstream)
+    bibleNegativeCache.set(cacheKey);
+    return c.json({ error: "Arquivo nao encontrado!" }, 404);
   }
 
   // Fetch from upstream (rate-limited, com retry em 429/5xx) e cacheia
@@ -617,6 +762,7 @@ async function handleBibleChapter(c: any, cacheKey: string) {
     const res = await fetchUpstream(upstreamUrl);
     if (res.status === 404) {
       // Versão/capítulo não existe no upstream — espelha o 404 em vez de 502
+      bibleNegativeCache.set(cacheKey);
       return c.json({ error: "Arquivo nao encontrado!" }, 404);
     }
     const data = await res.text();
@@ -626,6 +772,7 @@ async function handleBibleChapter(c: any, cacheKey: string) {
   } catch (e: unknown) {
     if (e instanceof UpstreamError && e.status === 404) {
       // Versão/capítulo não existe no upstream — espelha o 404 em vez de 502
+      bibleNegativeCache.set(cacheKey);
       return c.json({ error: "Arquivo nao encontrado!" }, 404);
     }
     return c.json({ error: "Failed to fetch chapter from upstream" }, 502);
@@ -700,6 +847,47 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
   // e allowlist de extensão — mirror só de mídia conhecida do catálogo
   if (!mirrorablePath(path)) {
     return c.json({ error: "Invalid path" }, 400);
+  }
+
+  // t_c68a47ac (cover privacy): mídia custom (media/custom/<uid>/...) é
+  // privada por padrão. Pública SOMENTE se for cover de coletânea com
+  // cover_private=0; senão exige dono (token de sessão). 404, não 403 —
+  // não revela existência de mídia alheia.
+  if (path.startsWith("custom/")) {
+    const db = getDb();
+    const uidMatch = path.match(/^custom\/(\d+)\//);
+    const ownerId = uidMatch ? Number(uidMatch[1]) : undefined;
+    // Só o dono do arquivo pode torná-lo público através de sua coletânea.
+    const isPublicCover =
+      ownerId !== undefined &&
+      db
+        .prepare(
+          `SELECT 1 FROM custom_collections
+         WHERE cover_url IN (?, ?) AND cover_private = 0 AND deleted_at IS NULL
+           AND owner_id = ?`,
+        )
+        .get(path, `/${path}`, ownerId);
+    // A privacidade da capa não remove mídia publicada pelo dono em músicas.
+    // Referências de terceiros não tornam um arquivo privado público.
+    const isPublicMusicMedia =
+      ownerId !== undefined &&
+      db
+        .prepare(
+          `SELECT 1 FROM custom_musics cm
+         INNER JOIN custom_collections cc ON cc.id_collection = cm.id_collection
+         INNER JOIN files f ON f.id_file IN (cm.id_file_audio, cm.id_file_instrumental, cm.id_file_image)
+           OR f.id_file IN (SELECT cl.id_file_image FROM custom_lyrics cl WHERE cl.id_music = cm.id_music)
+         WHERE f.url IN (?, ?) AND cc.visibility = 'public'
+           AND cc.deleted_at IS NULL AND cm.deleted_at IS NULL
+           AND COALESCE(cm.owner_id, cc.owner_id) = ? LIMIT 1`,
+        )
+        .get(path, `/${path}`, ownerId);
+    if (!isPublicCover && !isPublicMusicMedia) {
+      const viewer = c.get("user");
+      if (!viewer || ownerId === undefined || ownerId !== viewer.id_user) {
+        return c.json({ error: "Not found" }, 404);
+      }
+    }
   }
   const localPath = join(MEDIA_DIR, path);
   // SEC-143 defesa em profundidade: caminho resolvido tem que continuar

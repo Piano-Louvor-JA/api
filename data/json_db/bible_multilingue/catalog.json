@@ -1,0 +1,122 @@
+{
+  "pt": {
+    "id_bible_version": 99,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31102,
+    "tar": "pt_bible_chapters.tar.gz",
+    "sha256": "045774bfb537424f37e07bcfcc237b90db50bc861a2d40b6236d1346844bea4d"
+  },
+  "es": {
+    "id_bible_version": 98,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31084,
+    "tar": "es_bible_chapters.tar.gz",
+    "sha256": "bdc14d59e69bdbc29d9427a365d0d5e62ac1f17651a1d8ba19cd9951fc4af658"
+  },
+  "en": {
+    "id_bible_version": 100,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31098,
+    "tar": "en_bible_chapters.tar.gz",
+    "sha256": "865c213ff3e2b4aad18bfd0ce7b5790e90b5c032cacc67aebd2d9940474a3cbe"
+  },
+  "fr": {
+    "id_bible_version": 101,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31098,
+    "tar": "fr_bible_chapters.tar.gz",
+    "sha256": "5d9b4e16595197eb6ff13a6c0e254f9ff2e069de41e7e6d07bec0bb9f9c9e807"
+  },
+  "ru": {
+    "id_bible_version": 102,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31169,
+    "tar": "ru_bible_chapters.tar.gz",
+    "sha256": "dd0cce22329dff9c38b4a7dce6bdf4357a620c9e568508329a15e528a0a44bde"
+  },
+  "uk": {
+    "id_bible_version": 103,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31082,
+    "tar": "uk_bible_chapters.tar.gz",
+    "sha256": "8219dced4781c1e276c9684ef7eeb99791b584438c2ae8caa5b4a7b1a9be60fe"
+  },
+  "it": {
+    "id_bible_version": 104,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31102,
+    "tar": "it_bible_chapters.tar.gz",
+    "sha256": "2a09b2e3038784c8fc44aa95c40a8b9a97edc080d07efe11098a9b9ba94aa270"
+  },
+  "nl": {
+    "id_bible_version": 105,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31102,
+    "tar": "nl_bible_chapters.tar.gz",
+    "sha256": "7da5e4647e464fad99084bd6fd00f38491a73b58f9d2944808b5b026ff9cf9b9"
+  },
+  "pl": {
+    "id_bible_version": 106,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31102,
+    "tar": "pl_bible_chapters.tar.gz",
+    "sha256": "a79ae56fbc764d4cd66ac48aa6821cb74a6963946dd82244369ef4ecfd08c372"
+  },
+  "tr": {
+    "id_bible_version": 107,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31059,
+    "tar": "tr_bible_chapters.tar.gz",
+    "sha256": "c5748a4f6deb3f0ea5dc29c83d8423e1986e11849bdd1379291385739ef3cacf"
+  },
+  "ja": {
+    "id_bible_version": 108,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31098,
+    "tar": "ja_bible_chapters.tar.gz",
+    "sha256": "3c5e9cf0cf5ab8b973f029d3a9f4a49449b4c0f3214381a671aeb96bee3f60f4"
+  },
+  "ko": {
+    "id_bible_version": 109,
+    "books": 66,
+    "chapters": 1188,
+    "verses": 30991,
+    "tar": "ko_bible_chapters.tar.gz",
+    "sha256": "4b7e37af1a4e843fa5391c83269d205e777cd661ec07c49a78e263eaede0923a"
+  },
+  "zh": {
+    "id_bible_version": 110,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31091,
+    "tar": "zh_bible_chapters.tar.gz",
+    "sha256": "cefd246ef713376017cb7aacc78d0aebbce3e26c8d5761d74d4545c04adba3c5"
+  },
+  "ar": {
+    "id_bible_version": 111,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 31104,
+    "tar": "ar_bible_chapters.tar.gz",
+    "sha256": "6ea6d33310701ee0b70beec30b286dd34c2b5bb375cd0ec5dc971141de565c57"
+  },
+  "hi": {
+    "id_bible_version": 112,
+    "books": 66,
+    "chapters": 1189,
+    "verses": 30374,
+    "tar": "hi_bible_chapters.tar.gz",
+    "sha256": "7a0aac21efd32492bb45a1ff9df87e5cf4450f32040cc5f61e14ff0b35efd0a5"
+  }
+}
