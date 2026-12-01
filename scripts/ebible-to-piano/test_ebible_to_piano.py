@@ -317,3 +317,11 @@ def test_clean_removes_space_before_close_bracket_and_guillemet():
 def test_clean_preserves_fr_nbsp():
     raw = "Il dit\u00a0: \u00ab Bonjour \u00bb"
     assert etp._clean(raw) == "Il dit\u00a0: \u00ab Bonjour \u00bb"
+
+
+def test_clean_preserves_v2_note_removal_with_v1_typography():
+    for caller in ("+", "n", "°"):
+        raw = "Alpha \\f " + caller + " \\fr 1.1 \\ft secret note\\f* Beta"
+        assert etp._clean(raw, "en") == "Alpha Beta"
+    assert etp._clean("Alpha \\x + \\xo 1.1 \\xt secret cross-reference\\x* Beta", "en") == "Alpha Beta"
+    assert etp._clean("Il dit\u00a0: \u00ab Bonjour \u00bb", "fr") == "Il dit\u00a0: \u00ab Bonjour \u00bb"
