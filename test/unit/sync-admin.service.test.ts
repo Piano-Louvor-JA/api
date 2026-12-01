@@ -281,6 +281,11 @@ describe("sync aditivo (SPEC v1.1.0)", () => {
     expect(
       db.prepare("SELECT 1 FROM lyrics WHERE id_music=1 LIMIT 1").get(),
     ).toBeTruthy();
+    // trap 3: detail music_1.json é autoritativo — a lyric inserida é a do
+    // detail (id_lyric=1), não a letra simples do pt_musics.json
+    expect(
+      db.prepare("SELECT id_lyric FROM lyrics WHERE id_music=1").get(),
+    ).toEqual({ id_lyric: 1 });
     db.close();
   });
 });

@@ -158,8 +158,8 @@ function writeState(digest: string, applied: boolean): void {
     appliedAtEpochMs: applied ? now : ((prev.appliedAtEpochMs as number) ?? 0),
   };
   mkdirSync(dirname(STATE_FILE()), { recursive: true });
-  writeFileSync(STATE_FILE() + ".tmp", JSON.stringify(s));
-  renameSync(STATE_FILE() + ".tmp", STATE_FILE());
+  writeFileSync(`${STATE_FILE()}.tmp`, JSON.stringify(s));
+  renameSync(`${STATE_FILE()}.tmp`, STATE_FILE());
 }
 
 // ============================================
@@ -383,7 +383,16 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
         ).changes;
       }
     }
-    // músicas (pt) com letra + albums pivot — aditivo
+    // músicas (pt) com letra + albums pivot — aditivo.
+    // ADR-11/trap: detail music_{id}.json é AUTORITATIVO sobre lyrics; a
+    // letra simples do pt_musics.json só entra se o detail NÃO está no
+    // bundle E a música não tem lyrics (senão duplica).
+    const detailKeys = [...byName.keys()].filter((k) =>
+      /^music_\d+\.json$/.test(k),
+    );
+    const detailFor = new Set(
+      detailKeys.map((k) => Number(k.replace(/^music_|\.json$/g, ""))),
+    );
     const musics: any[] = load("pt_musics.json");
     const insertMusic = db.prepare(
       "INSERT OR IGNORE INTO musics (id_music, name, id_file_image, id_file_music, id_file_instrumental_music, id_language) VALUES (?,?,NULL,NULL,NULL,?)",
@@ -417,14 +426,14 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
           "pt",
         ).changes;
       }
-      if (m.lyric && !hasLyricFor.get(m.id_music)) {
+      if (
+        m.lyric &&
+        !detailFor.has(m.id_music) &&
+        !hasLyricFor.get(m.id_music)
+      ) {
         inserted.lyrics += insertLyric.run(m.id_music, m.lyric, "pt").changes;
       }
     }
-    // detalhes music_{id} + album_{id} (se presentes no bundle)
-    const detailKeys = [...byName.keys()].filter((k) =>
-      /^music_\d+\.json$/.test(k),
-    );
     const insertDetailedLyric = db.prepare(
       `INSERT OR IGNORE INTO lyrics (id_lyric, id_music, lyric, aux_lyric, id_file_image, time, instrumental_time, show_slide, "order", id_language) VALUES (?,?,?,?,?,?,?,?,?,?)`,
     );
@@ -514,14 +523,23 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
     const albumKeys = [...byName.keys()].filter((k) =>
       /^album_\d+\.json$/.test(k),
     );
+    const ensureAlbumDetail = db.prepare(
+      "INSERT OR IGNORE INTO albums (id_album, name, id_file_image, color, id_language) VALUES (?,?,NULL,'#000000','pt')",
+    );
     for (const k of albumKeys) {
       const d = load(k);
+      const idAlbum = Number(k.replace(/^album_|\.json$/g, ""));
       for (const m of (d.musics ?? []) as any[]) {
-        updateTrack.run(
-          m.track ?? null,
-          Number(k.replace(/^album_|\.json$/g, "")),
+        // trap 4: detail album é upsert do pivot, não UPDATE cru — cria o
+        // vínculo se o par (album, música) não veio no pt_musics.json
+        ensureAlbumDetail.run(idAlbum, d.name ?? `Album ${idAlbum}`);
+        inserted.albums_musics += insertAlbumMusic.run(
+          idAlbum,
           m.id_music,
-        );
+          m.track ?? null,
+          "pt",
+        ).changes;
+        updateTrack.run(m.track ?? null, idAlbum, m.id_music);
       }
     }
     db.exec("COMMIT");
@@ -602,13 +620,13 @@ async function mirrorMedia(
         if (!rsp.ok) throw new Error(`status ${rsp.status}`);
         const buf = Buffer.from(await rsp.arrayBuffer());
         mkdirSync(dirname(dest), { recursive: true });
-        writeFileSync(dest + ".tmp", buf);
-        renameSync(dest + ".tmp", dest);
+        writeFileSync(`${dest}.tmp`, buf);
+        renameSync(`${dest}.tmp`, dest);
         res.media_downloaded++;
       } catch {
         res.media_fail++;
         try {
-          rmSync(dest + ".tmp", { force: true });
+          rmSync(`${dest}.tmp`, { force: true });
         } catch {}
       }
     }
@@ -722,27 +740,19 @@ export async function executeSyncRun(
     digest: string | null,
     phase: "catalog" | "media" | null,
   ) => {
-    // aplicação agora é aditiva no DB vivo; retry com conexão nova cobre
-    // edge de conexão stale durante migrations concorrentes no boot.
-    const upd = (d: Database.Database) =>
-      d
-        .prepare(
-          "UPDATE sync_runs SET status=?, finished_at=?, result=?, error=?, manifest_digest=?, phase=? WHERE id=?",
-        )
-        .run(
-          status,
-          new Date().toISOString(),
-          result ? JSON.stringify(result) : null,
-          error,
-          digest,
-          phase,
-          runId,
-        );
-    try {
-      upd(db);
-    } catch {
-      upd(getDbForRuns());
-    }
+    // ADR-11/trap 6: sem rename do DB vivo não há SQLITE_READONLY_DBMOVED —
+    // write direto, sem retry com conexão nova.
+    db.prepare(
+      "UPDATE sync_runs SET status=?, finished_at=?, result=?, error=?, manifest_digest=?, phase=? WHERE id=?",
+    ).run(
+      status,
+      new Date().toISOString(),
+      result ? JSON.stringify(result) : null,
+      error,
+      digest,
+      phase,
+      runId,
+    );
   };
   let requests = 0;
   let applied = false;
@@ -787,9 +797,8 @@ export async function executeSyncRun(
     const { byName } = validateBundle(entries, subset);
     applyBundleRaw(byName);
     applied = true;
-    // ADR-11: aplicação aditiva no DB vivo — zero DELETE de catálogo
-    const upsert = applyCatalogUpsert(byName);
-    // snapshot ≤ 4
+    // ADR-11/trap 5: snapshot PRÉ-aplicação (pós-aplicação é inútil para
+    // rollback; pós-BEGIN é tarde) — o DB vivo não é mais trocado por rename.
     if (DB_PATH() !== ":memory:") {
       mkdirSync(SNAPSHOTS_DIR, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:T]/g, "");
@@ -805,6 +814,8 @@ export async function executeSyncRun(
           rmSync(join(SNAPSHOTS_DIR, old), { force: true });
       }
     }
+    // ADR-11: aplicação aditiva no DB vivo — zero DELETE de catálogo
+    const upsert = applyCatalogUpsert(byName);
     writeState(digest, true);
     // fase mídia
     const media = await mirrorMedia(join(DATA_DIR(), "media"));
