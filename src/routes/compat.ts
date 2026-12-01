@@ -766,7 +766,22 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
            AND owner_id = ?`,
         )
         .get(path, `/${path}`, ownerId);
-    if (!isPublicCover) {
+    // A privacidade da capa não remove mídia publicada pelo dono em músicas.
+    // Referências de terceiros não tornam um arquivo privado público.
+    const isPublicMusicMedia =
+      ownerId !== undefined &&
+      db
+        .prepare(
+          `SELECT 1 FROM custom_musics cm
+         INNER JOIN custom_collections cc ON cc.id_collection = cm.id_collection
+         INNER JOIN files f ON f.id_file IN (cm.id_file_audio, cm.id_file_instrumental, cm.id_file_image)
+           OR f.id_file IN (SELECT cl.id_file_image FROM custom_lyrics cl WHERE cl.id_music = cm.id_music)
+         WHERE f.url IN (?, ?) AND cc.visibility = 'public'
+           AND cc.deleted_at IS NULL AND cm.deleted_at IS NULL
+           AND COALESCE(cm.owner_id, cc.owner_id) = ? LIMIT 1`,
+        )
+        .get(path, `/${path}`, ownerId);
+    if (!isPublicCover && !isPublicMusicMedia) {
       const viewer = c.get("user");
       if (!viewer || ownerId === undefined || ownerId !== viewer.id_user) {
         return c.json({ error: "Not found" }, 404);

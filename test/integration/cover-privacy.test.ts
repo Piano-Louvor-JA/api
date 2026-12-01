@@ -217,4 +217,150 @@ describe("Cover privacy — cover_url por privacidade", () => {
     });
     expect(owner.status).toBe(200);
   });
+  async function publishMusicMedia(
+    token: string,
+    visibility: "public" | "private",
+    path: string,
+  ) {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { dirname, join } = await import("node:path");
+    const diskPath = join(process.cwd(), "media", path);
+    mkdirSync(dirname(diskPath), { recursive: true });
+    writeFileSync(diskPath, "public media fixture");
+    const file = app
+      .getDb()
+      .prepare("INSERT INTO files (name, path, type, url) VALUES (?, ?, ?, ?)")
+      .run(
+        path,
+        `/${path}`,
+        path.endsWith(".mp3") ? "audio" : "image",
+        `/${path}`,
+      );
+    const collectionId = await createCollection(token, visibility, null);
+    const res = await router.request(
+      `/v1/custom/collections/${collectionId}/musics`,
+      {
+        method: "POST",
+        headers: { ...auth(token), "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Public music",
+          id_file_audio: Number(file.lastInsertRowid),
+        }),
+      },
+    );
+    expect(res.status).toBe(201);
+    const music = await res.json();
+    return {
+      collectionId,
+      musicId: music.id_music,
+      fileId: Number(file.lastInsertRowid),
+    };
+  }
+
+  it("áudio publicado pelo dono continua acessível em coletânea pública; privada bloqueia", async () => {
+    const path = `custom/${ownerId}/audio/public-song.mp3`;
+    const { collectionId, musicId, fileId } = await publishMusicMedia(
+      ownerToken,
+      "public",
+      path,
+    );
+    const publicFile = await router.request(`/file/${path}`);
+    expect(publicFile.status).toBe(200);
+    expect(
+      (
+        await router.request(`/file/${path}`, {
+          headers: { range: "bytes=0-3" },
+        })
+      ).status,
+    ).toBe(206);
+    expect(
+      (
+        await router.request(`/file/${path}`, {
+          headers: { "if-none-match": publicFile.headers.get("etag") },
+        })
+      ).status,
+    ).toBe(304);
+    app
+      .getDb()
+      .prepare(
+        "UPDATE custom_musics SET id_file_audio = NULL, id_file_instrumental = ? WHERE id_music = ?",
+      )
+      .run(fileId, musicId);
+    expect((await router.request(`/file/${path}`)).status).toBe(200);
+    app
+      .getDb()
+      .prepare(
+        "UPDATE custom_collections SET visibility = 'private' WHERE id_collection = ?",
+      )
+      .run(collectionId);
+    expect((await router.request(`/file/${path}`)).status).toBe(404);
+    expect(
+      (await router.request(`/file/${path}`, { headers: auth(ownerToken) }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await router.request(`/file/${path}`, { headers: auth(otherToken) }))
+        .status,
+    ).toBe(404);
+  });
+
+  it("imagem e imagem de estrofe públicas continuam disponíveis; exclusão revoga acesso", async () => {
+    const path = `custom/${ownerId}/imagens/public-song-image.png`;
+    const { collectionId, musicId, fileId } = await publishMusicMedia(
+      ownerToken,
+      "public",
+      path,
+    );
+    app
+      .getDb()
+      .prepare(
+        "UPDATE custom_musics SET id_file_audio = NULL, id_file_image = ? WHERE id_music = ?",
+      )
+      .run(fileId, musicId);
+    expect((await router.request(`/file/${path}`)).status).toBe(200);
+    app
+      .getDb()
+      .prepare(
+        "UPDATE custom_musics SET id_file_image = NULL WHERE id_music = ?",
+      )
+      .run(musicId);
+    app
+      .getDb()
+      .prepare(
+        "INSERT INTO custom_lyrics (id_music, lyric, id_file_image) VALUES (?, 'verse', ?)",
+      )
+      .run(musicId, fileId);
+    expect((await router.request(`/file/${path}`)).status).toBe(200);
+    app
+      .getDb()
+      .prepare("UPDATE custom_musics SET deleted_at = 1 WHERE id_music = ?")
+      .run(musicId);
+    expect((await router.request(`/file/${path}`)).status).toBe(404);
+    app
+      .getDb()
+      .prepare("UPDATE custom_musics SET deleted_at = NULL WHERE id_music = ?")
+      .run(musicId);
+    app
+      .getDb()
+      .prepare(
+        "UPDATE custom_collections SET deleted_at = 1 WHERE id_collection = ?",
+      )
+      .run(collectionId);
+    expect((await router.request(`/file/${path}`)).status).toBe(404);
+  });
+
+  it("terceiro não pode liberar mídia privada usando uma música pública", async () => {
+    const path = `custom/${ownerId}/imagens/private-owner-image.png`;
+    await createCollection(ownerToken, "public", `/${path}`, true);
+    await publishMusicMedia(otherToken, "public", path);
+    expect((await router.request(`/file/${path}`)).status).toBe(404);
+    expect(
+      (await router.request(`/file/${path}`, { headers: auth(otherToken) }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await router.request(`/file/${path}`, { headers: auth(ownerToken) }))
+        .status,
+    ).toBe(200);
+  });
 });
