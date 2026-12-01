@@ -191,4 +191,30 @@ describe("Cover privacy — cover_url por privacidade", () => {
     // agora é pública → anônimo vê
     expect(resAnon.status).toBe(200);
   });
+  it("outra pessoa não pode publicar uma capa privada usando o mesmo caminho", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const path = `custom/${ownerId}/imagens/owner-only.png`;
+    const directory = join(
+      process.cwd(),
+      "media",
+      "custom",
+      String(ownerId),
+      "imagens",
+    );
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "owner-only.png"), "private cover");
+    await createCollection(ownerToken, "public", `/${path}`, true);
+    await createCollection(otherToken, "public", `/${path}`, false);
+    const anonymous = await router.request(`/file/${path}`);
+    expect(anonymous.status).toBe(404);
+    const other = await router.request(`/file/${path}`, {
+      headers: auth(otherToken),
+    });
+    expect(other.status).toBe(404);
+    const owner = await router.request(`/file/${path}`, {
+      headers: auth(ownerToken),
+    });
+    expect(owner.status).toBe(200);
+  });
 });

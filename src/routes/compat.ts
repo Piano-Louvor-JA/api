@@ -23,8 +23,16 @@ import {
   Semaphore,
 } from "../lib/mirrorGuard.js";
 import { fetchUpstream, UpstreamError } from "../lib/upstream.js";
+import {
+  type CustomAuthEnv,
+  optionalAuth,
+} from "../v1/custom/auth.middleware.js";
+import { firebaseAuth } from "../v1/custom/firebase-auth.middleware.js";
 
-export const compatRoutes = new Hono();
+export const compatRoutes = new Hono<CustomAuthEnv>();
+
+compatRoutes.use("/file/custom/*", optionalAuth);
+compatRoutes.use("/file/custom/*", firebaseAuth);
 
 const UPSTREAM = process.env.UPSTREAM_API ?? "https://api.louvorja.workers.dev";
 
@@ -746,28 +754,21 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
   // não revela existência de mídia alheia.
   if (path.startsWith("custom/")) {
     const db = getDb();
-    const isPublicCover = db
-      .prepare(
-        `SELECT 1 FROM custom_collections
-         WHERE cover_url IN (?, ?) AND cover_private = 0 AND deleted_at IS NULL`,
-      )
-      .get(path, `/${path}`);
+    const uidMatch = path.match(/^custom\/(\d+)\//);
+    const ownerId = uidMatch ? Number(uidMatch[1]) : undefined;
+    // Só o dono do arquivo pode torná-lo público através de sua coletânea.
+    const isPublicCover =
+      ownerId !== undefined &&
+      db
+        .prepare(
+          `SELECT 1 FROM custom_collections
+         WHERE cover_url IN (?, ?) AND cover_private = 0 AND deleted_at IS NULL
+           AND owner_id = ?`,
+        )
+        .get(path, `/${path}`, ownerId);
     if (!isPublicCover) {
-      const raw = c.req.header("authorization") ?? "";
-      const token = raw.startsWith("Bearer ") ? raw.slice(7) : "";
-      const uidMatch = path.match(/^custom\/(\d+)\//);
-      let viewer: { id_user: number } | undefined;
-      if (token) {
-        const { hashToken } = await import("../v1/custom/auth.service.js");
-        viewer = db
-          .prepare(
-            `SELECT cu.id_user FROM custom_sessions cs
-             INNER JOIN custom_users cu ON cu.id_user = cs.id_user
-             WHERE cs.token_hash = ?`,
-          )
-          .get(hashToken(token)) as { id_user: number } | undefined;
-      }
-      if (!viewer || !uidMatch || Number(uidMatch[1]) !== viewer.id_user) {
+      const viewer = c.get("user");
+      if (!viewer || ownerId === undefined || ownerId !== viewer.id_user) {
         return c.json({ error: "Not found" }, 404);
       }
     }
