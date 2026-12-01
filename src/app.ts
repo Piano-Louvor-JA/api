@@ -23,6 +23,7 @@ import { catalogRoutes } from "./v1/catalog/catalog.routes.js";
 import { categoriesRoutes } from "./v1/categories/categories.routes.js";
 import { communityReviewRoutes } from "./v1/custom/community-review.routes.js";
 import { customRoutes } from "./v1/custom/custom.routes.js";
+import { memberAreaRoutes } from "./v1/custom/member-area.routes.js";
 import { membersRoutes } from "./v1/custom/members.routes.js";
 import { syncRoutes } from "./v1/custom/sync.routes.js";
 import { geoTimeseriesRoutes } from "./v1/geo/geo-timeseries.routes.js";
@@ -221,6 +222,7 @@ export function createApp() {
   app.route("/v1/custom", syncRoutes);
   app.route("/v1/custom", communityReviewRoutes);
   app.route("/v1/custom", membersRoutes);
+  app.route("/v1/custom", memberAreaRoutes);
   app.route("/v1/geo", geoVisitRoutes);
   app.route("/v1/geo", geoTimeseriesRoutes);
   app.route("/v1/telemetry", telemetryRoutes);

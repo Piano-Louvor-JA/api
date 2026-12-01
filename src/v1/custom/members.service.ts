@@ -10,7 +10,12 @@ export const MEMBER_ROLES = [
   "staff",
 ] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
-export const MEMBER_STATUSES = ["pendente", "aprovado", "inativo"] as const;
+export const MEMBER_STATUSES = [
+  "pendente",
+  "aprovado",
+  "inativo",
+  "revisao",
+] as const;
 export type MemberStatus = (typeof MEMBER_STATUSES)[number];
 
 export type Member = {
@@ -25,6 +30,8 @@ export type Member = {
   roles: MemberRole[];
   status: MemberStatus;
   gm: boolean;
+  /** Observação do GM quando status=revisao (SPEC F6/AC10). */
+  review_note?: string | null;
   created_at?: unknown;
   updated_at?: unknown;
 };
