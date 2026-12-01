@@ -22,6 +22,7 @@ import {
   AdminCollectionsListResponseSchema,
   AdminMusicsListResponseSchema,
 } from "./custom.schemas.js";
+import { getSyncStatus, triggerSyncRun } from "./sync-admin.service.js";
 import { activeTaskDefs, type WeeklyTaskDef } from "./weekly-tasks.service.js";
 
 // ============================================
@@ -550,5 +551,93 @@ export function registerAdminRoutes(
       console.error(error);
       return c.json({ error: "Erro ao listar músicas" }, 500);
     }
+  });
+
+  // ---- SPEC piano-admin-sync-manual v1.0.0: sync manual do catálogo ----
+  const triggerSyncRoute = createRoute({
+    method: "post",
+    path: "/admin/sync",
+    tags: ["custom"],
+    description:
+      "Admin: dispara sync manual do catálogo (202 assíncrono; 409 se já houver run ativo)",
+    middleware: [adminAuth] as const,
+    responses: {
+      202: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              run_id: z.number(),
+              status: z.literal("running"),
+              started_at: z.string(),
+            }),
+          },
+        },
+        description: "Run iniciado",
+      },
+      409: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              error: z.string(),
+              run_id: z.number(),
+              started_by: z.string(),
+              started_at: z.string(),
+            }),
+          },
+        },
+        description: "Sync já em andamento",
+      },
+    },
+  });
+
+  customRoutes.openapi(triggerSyncRoute, (c) => {
+    const user = c.get("user")!;
+    const begun = triggerSyncRun(user.email);
+    if ("conflict" in begun) {
+      audit(
+        user.email,
+        "sync.trigger",
+        `409 run_id=${begun.conflict.runId} (já em andamento)`,
+      );
+      return c.json(
+        {
+          error: "Sync já em andamento",
+          run_id: begun.conflict.runId,
+          started_by: begun.conflict.startedBy,
+          started_at: begun.conflict.startedAt,
+        },
+        409,
+      );
+    }
+    audit(user.email, "sync.trigger", `run_id=${begun.runId}`);
+    return c.json(
+      { run_id: begun.runId, status: "running", started_at: begun.startedAt },
+      202,
+    );
+  });
+
+  const syncStatusRoute = createRoute({
+    method: "get",
+    path: "/admin/sync/status",
+    tags: ["custom"],
+    description: "Admin: status do último run de sync + histórico",
+    middleware: [adminAuth] as const,
+    responses: {
+      200: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              current: z.any().nullable(),
+              history: z.array(z.any()),
+            }),
+          },
+        },
+        description: "Status",
+      },
+    },
+  });
+
+  customRoutes.openapi(syncStatusRoute, (c) => {
+    return c.json(getSyncStatus(), 200);
   });
 }
