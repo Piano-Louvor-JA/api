@@ -191,90 +191,47 @@ def test_parse_usfm_real_engwebp_fixture_no_strong():
 def test_package_book_json_uses_real_chapters(monkeypatch, tmp_path):
     """F2: {lang}_bible_book.json deve declarar chapters do CONTEÚDO real (report),
     não do cânon — ko 1Pe upstream truncado: 4, não 5."""
+    import json
+    import tarfile
     import package_bible_multilingue as pkg
-    from pathlib import Path as P
 
-    # ko 1Pe: id_bible_book 853, book_number 60; report diz 4 capítulos
-    # books_detail de ko_report.json (T0, real): 60 -> chapters 4
-    rep = {"books": 66, "chapters": 1188, "verses": 30000,
-           "translation": "Korean Bible", "abbreviation": "ko",
-           "books_detail": [
-        {"book": 1, "name": "창세기", "chapters": 50, "verses": 1533, "sha256": "x"},
-        {"book": 60, "name": "베드로전서", "chapters": 4, "verses": 80, "sha256": "y"},
-    ]}
-
-    class FakeP:
-        def __init__(self, base): self.base = base
-        def __truediv__(self, other): return FakeP(str(self) + "/" + str(other))
-        def __str__(self): return self.base
-        def read_text(self, *a, **k): return ""
-        def write_text(self, *a, **k): pass
-        def mkdir(self, *a, **k): pass
-        def exists(self): return True
-        def read_bytes(self): return b""  # t_1fb85696: tar determinístico lê bytes
-        def __fspath__(self): return str(self)  # open(FakeP) funciona
-        def __getattr__(self, name): return FakeP(str(self))
-
-    src = {}
-    def fake_write(path, content):
-        src[str(path)] = content
-
-    import json as _json
-    # isola: só o book.json de ko interessa
-    captured = {}
-    orig = pkg.json.dumps
-
-    # roda a lógica de livro real com o mínimo: monkeypatch langs/reports/caches
+    cache = tmp_path / "cache"
+    reports = tmp_path / "reports"
+    out = tmp_path / "packaged"
+    migrations = tmp_path / "out" / "migrations"
+    for directory in (cache, reports, migrations):
+        directory.mkdir(parents=True)
+    books = [{"id_bible_book": 793 + number, "name": f"Book {number}",
+              "abbreviation": str(number), "chapters": 5 if number == 60 else 1,
+              "book_number": number} for number in range(1, 67)]
+    details = [{"book": number, "chapters": 4 if number == 60 else 1}
+               for number in range(1, 67)]
+    for book, detail in zip(books, details):
+        for chapter in range(1, detail["chapters"] + 1):
+            name = f"bible_109_{book['id_bible_book']}_{chapter}.json"
+            (cache / name).write_text('{"1":"verse"}')
+    (reports / "ko_report.json").write_text(json.dumps({
+        "books": 66, "chapters": 69, "verses": 69,
+        "translation": "Korean Bible", "abbreviation": "ko",
+        "books_detail": details,
+    }))
+    (migrations / "028_bible_multilingue.sql").write_text("")
+    monkeypatch.setattr(pkg, "__file__", str(tmp_path / "package.py"))
     monkeypatch.setattr(pkg, "LANGS", ["ko"])
-    monkeypatch.setattr(pkg, "REPORTS", FakeP("reports"))
-    monkeypatch.setattr(pkg, "OUT", FakeP("out"))
-    monkeypatch.setattr(pkg, "CACHE", FakeP("cache"))
-    monkeypatch.setattr(pkg, "ROOT", FakeP("root"))
-
-    def fake_loads(s):
-        return rep
-    monkeypatch.setattr(pkg.json, "loads", fake_loads)
-
-    def fake_extract(migration, lang):
-        return [{"id_bible_book": 794, "name": "창세기", "abbreviation": "Gn",
-                 "chapters": 50, "book_number": 1},
-                {"id_bible_book": 853, "name": "베드로전서", "abbreviation": "1Pe",
-                 "chapters": 5, "book_number": 60}]
-    monkeypatch.setattr(pkg, "extract_books", fake_extract)
-
-    # stub sha256/tarfile p/ não tocar disco
-    monkeypatch.setattr(pkg, "sha256", lambda p: "0" * 64)
-    import tarfile as _tar
-    class _TI:  # t_1fb85696: tar determinístico usa gettarinfo+addfile
-        mtime = 0; uid = 0; gid = 0; uname = ""; gname = ""
-    class _TF:
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def add(self, *a, **k): pass
-        def gettarinfo(self, *a, **k): return _TI()
-        def addfile(self, *a, **k): pass
-    monkeypatch.setattr(_tar, "open", lambda *a, **k: _TF())
-
-    def fake_dump(obj, *a, **k):
-        # captura somente o book.json (lista de dicts com id_bible_book)
-        if isinstance(obj, list) and obj and isinstance(obj[0], dict) and "id_bible_book" in obj[0]:
-            captured["books"] = obj
-        return "[]"
-    monkeypatch.setattr(pkg.json, "dumps", fake_dump)
-
-    # report tem só 2 livros, mas o código exige 66 — stub dos checks de contagem
-    checks = []
-    def fake_fail(msg): checks.append(msg)
-    monkeypatch.setattr(pkg, "fail", fake_fail)
-    # cache existe=True para todo arquivo esperado
+    monkeypatch.setattr(pkg, "CACHE", cache)
+    monkeypatch.setattr(pkg, "REPORTS", reports)
+    monkeypatch.setattr(pkg, "OUT", out)
+    monkeypatch.setattr(pkg, "extract_books", lambda migration, lang: books)
     pkg.main()
-    # contagem de livros divergente é esperado no stub (66 != 2), mas não interessa aqui
-
-    books = captured["books"]
-    p1 = [b for b in books if b["book_number"] == 60][0]
-    assert p1["chapters"] == 4, f"ko 1Pe deve declarar 4 (real), veio {p1['chapters']}"
-    gn = [b for b in books if b["book_number"] == 1][0]
-    assert gn["chapters"] == 50
+    packaged = json.loads((out / "ko_bible_book.json").read_text())
+    assert packaged[59]["chapters"] == 4
+    with tarfile.open(out / "ko_bible_chapters.tar.gz") as archive:
+        assert len(archive.getnames()) == 69
+        assert "bible_109_853_4.json" in archive.getnames()
+        assert "bible_109_853_5.json" not in archive.getnames()
+    first_tar = (out / "ko_bible_chapters.tar.gz").read_bytes()
+    pkg.main()
+    assert (out / "ko_bible_chapters.tar.gz").read_bytes() == first_tar
 
 
 # ---------- Footnote/cross-ref ABERTA (reviewer t_8dbd1429, rework) ----------
