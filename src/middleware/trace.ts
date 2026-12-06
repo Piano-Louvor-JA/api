@@ -48,7 +48,27 @@ export async function traceRequest(c: Context, next: Next) {
   let level: "info" | "error" = "info";
   try {
     const ctx = trace.setSpan(context.active(), span);
-    const res = await context.with(ctx, () => next());
+    const res = await context.with(ctx, async () => {
+      // Span filho determinístico (RF-02: ≥2 spans/request com tempos reais).
+      // A auto-instrumentação http não emite spans neste stack (verificado
+      // contra o Tempo em 06/12 — ADR-O3-2); span manual = garantia.
+      const handler = tracer().startSpan(`handler ${routeLabel(c)}`, {
+        kind: 1,
+        attributes: { "http.route": routeLabel(c) },
+      });
+      try {
+        return await next();
+      } catch (error) {
+        handler.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: String(error),
+        });
+        handler.recordException(error as Error);
+        throw error;
+      } finally {
+        handler.end();
+      }
+    });
     const status = c.res?.status ?? 200;
     span.setAttribute("http.response.status_code", status);
     if (status >= 500) {

@@ -38,16 +38,15 @@ export async function initOtel() {
     const { OTLPTraceExporter } = await import(
       "@opentelemetry/exporter-trace-otlp-http"
     );
-    const { getNodeAutoInstrumentations } = await import(
-      "@opentelemetry/auto-instrumentations-node"
-    );
 
+    // Nota (ADR-O3-2): sem auto-instrumentações — getNodeAutoInstrumentations()
+    // não emitiu spans http neste stack (verificado contra o Tempo em 06/12).
+    // Os spans vêm do middleware traceRequest: raiz + handler (≥2/request).
     sdk = new NodeSDK({
       serviceName: process.env.OTEL_SERVICE_NAME ?? "piano-api",
       traceExporter: new OTLPTraceExporter({
         url: `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT}/v1/traces`,
       }),
-      instrumentations: [getNodeAutoInstrumentations()],
     });
     sdk.start();
     return sdk;
