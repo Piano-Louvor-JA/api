@@ -20,6 +20,10 @@ validateEnv(process.env as Record<string, string | undefined>);
 const { initTelemetry } = await import("./lib/telemetry.js");
 initTelemetry();
 
+// Onda 3 RF-02 (ADR-O3-2): OTel traces — no-op sem OTEL_EXPORTER_OTLP_ENDPOINT
+const { initOtel } = await import("./lib/otel.js");
+await initOtel();
+
 const app = createApp();
 const port = Number(process.env.PORT ?? 3100);
 
