@@ -19,9 +19,19 @@ describe("fileUrl (normalização de path)", () => {
     );
   });
 
+  it("preserva URL absoluta (http/https) sem barra extra", () => {
+    expect(fileUrl("https://cdn/alb.jpg")).toBe("https://cdn/alb.jpg");
+    expect(fileUrl("http://cdn/img1.jpg")).toBe("http://cdn/img1.jpg");
+    expect(fileUrl("HTTPS://cdn/x.mp3")).toBe("HTTPS://cdn/x.mp3");
+  });
+
   it("null/undefined/vazio viram null", () => {
     expect(fileUrl(null)).toBeNull();
     expect(fileUrl(undefined)).toBeNull();
     expect(fileUrl("")).toBeNull();
+  });
+
+  it("valor não-string truthy vira string sem normalizar", () => {
+    expect(fileUrl(42)).toBe("42");
   });
 });

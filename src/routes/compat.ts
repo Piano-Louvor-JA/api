@@ -19,7 +19,8 @@ import { getDb } from "../db/connection.js";
  */
 export function fileUrl(u: unknown): string | null {
   if (typeof u !== "string" || !u) return u ? String(u) : null;
-  return u.startsWith("/") ? u : `/${u}`;
+  if (u.startsWith("/") || /^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return u;
+  return `/${u}`;
 }
 
 import { resolveBibleCacheDir } from "../lib/bibleCacheDir.js";
