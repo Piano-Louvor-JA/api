@@ -26,12 +26,23 @@ import Database from "better-sqlite3";
 const DB_PATH = process.env.DB_PATH ?? "data/catalog.db";
 const BACKUP_DIR = process.env.SEED_BACKUP_DIR ?? `${dirname(DB_PATH)}/backups`;
 
-/** Duplicata → original (mesmo arquivo de áudio — JOIN validado 05/12). */
+/** Duplicata → original (mesmo arquivo de áudio — validado 05/12).
+ *
+ * 90158→2319 e 90167→2040 corrigidos após QA do release (PR #324): o
+ * mapeamento original (855/556) foi derivado do catalog.db LOCAL, que diverge
+ * do banco real. Prova sha256 byte-a-byte em staging/prod:
+ *   - musics/pt/90158.mp3 (807.813 B, sha256 fa5acec6a7257487…) é cópia
+ *     byte-exata de "Hinário Adventista 2022/Ofertório.mp3" = music 2319.
+ *   - musics/pt/90167.mp3 (2.503.056 B, sha256 13934c3ea976cb86…) é cópia
+ *     byte-exata de "Hinário Adventista 2022/Minha Entrega.mp3" = music 2040.
+ * 855/556 são gravações DIFERENTES — remapear p/ elas trocaria o áudio.
+ * Detalhe: https://github.com/Piano-Louvor-JA/api/pull/324#issuecomment-7443948083
+ */
 export const MAPPING: Readonly<Record<number, number>> = {
   90155: 181,
   90156: 29,
   90157: 853,
-  90158: 855,
+  90158: 2319, // sha256 fa5acec6a7257487… = Ofertório 2022 (music 2319)
   90159: 1375,
   90160: 1379,
   90161: 1380,
@@ -40,7 +51,7 @@ export const MAPPING: Readonly<Record<number, number>> = {
   90164: 1653,
   90165: 1668,
   90166: 1674,
-  90167: 556,
+  90167: 2040, // sha256 13934c3ea976cb86… = Minha Entrega 2022 (music 2040)
 };
 export const ALBUM = 9011;
 
@@ -81,12 +92,19 @@ export function planChanges(rows: AlbumRow[]): Plan {
   return { albumMusics, duplicates };
 }
 
-/** Aplica o plano numa transação: limpa álbum, insere originais, remove dups. */
+/** Aplica o plano numa transação: limpa álbum, insere originais, remove dups.
+ *
+ * Dups no banco real de staging TÊM lyrics (5–42 rows, FK id_music → musics):
+ * é preciso deletar as lyrics das dups DENTRO da transação, senão o DELETE de
+ * musics viola FK (descoberto no E2E com cópia do DB real de staging — o DB
+ * local, sem lyrics nas dups, escondia o bug).
+ */
 export function applyPlan(db: Database.Database, plan: Plan): number {
   const clearAlbum = db.prepare(`DELETE FROM albums_musics WHERE id_album = ?`);
   const ins = db.prepare(
     `INSERT INTO albums_musics (id_album, id_music, track, id_language) VALUES (?, ?, ?, ?)`,
   );
+  const delLyrics = db.prepare(`DELETE FROM lyrics WHERE id_music = ?`);
   const delMusic = db.prepare(`DELETE FROM musics WHERE id_music = ?`);
   const tx = db.transaction(() => {
     clearAlbum.run(ALBUM);
@@ -98,7 +116,10 @@ export function applyPlan(db: Database.Database, plan: Plan): number {
         (row.id_language as string | null) ?? null,
       );
     }
-    for (const id of plan.duplicates) delMusic.run(id);
+    for (const id of plan.duplicates) {
+      delLyrics.run(id); // FK: lyrics.id_music → musics.id_music
+      delMusic.run(id);
+    }
   });
   tx();
   return plan.duplicates.length;
@@ -160,20 +181,25 @@ if (isMain) {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const dbFile = DB_PATH.split("/").pop() ?? "db";
       const backupFile = `${BACKUP_DIR}/dizimos-album-backup-${dbFile}-${stamp}.json`;
-      // backup completo: rows do álbum E as musics duplicadas inteiras
+      // backup completo: rows do álbum E as musics/lyrics duplicadas inteiras
       const dupsFull = db
         .prepare(
           `SELECT * FROM musics WHERE id_music IN (${plan.duplicates.map(() => "?").join(",")})`,
         )
         .all(...plan.duplicates);
+      const dupsLyrics = db
+        .prepare(
+          `SELECT * FROM lyrics WHERE id_music IN (${plan.duplicates.map(() => "?").join(",")})`,
+        )
+        .all(...plan.duplicates);
       const payload = JSON.stringify(
-        { db: DB_PATH, album: ALBUM, rows: current, dupsFull },
+        { db: DB_PATH, album: ALBUM, rows: current, dupsFull, dupsLyrics },
         null,
         2,
       );
       writeFileSync(backupFile, payload);
       console.log(
-        `Backup: ${backupFile} (sha256 ${sha256(payload).slice(0, 16)}…, ${current.length} rows álbum + ${dupsFull.length} musics)`,
+        `Backup: ${backupFile} (sha256 ${sha256(payload).slice(0, 16)}…, ${current.length} rows álbum + ${dupsFull.length} musics + ${dupsLyrics.length} lyrics)`,
       );
     } else {
       // Backup só quando há escrita — no-op não cega o rollback.
@@ -200,6 +226,7 @@ if (isMain) {
     album: number;
     rows: AlbumRow[];
     dupsFull: Record<string, unknown>[];
+    dupsLyrics?: Record<string, unknown>[];
   };
   if (parsed.db !== DB_PATH) {
     console.error(
@@ -211,6 +238,12 @@ if (isMain) {
   const restoreMusic = db.prepare(
     `INSERT INTO musics (${cols.map((c) => `"${c}"`).join(",")}) VALUES (${cols.map(() => "?").join(",")})`,
   );
+  const lyricCols = Object.keys(parsed.dupsLyrics?.[0] ?? {});
+  const restoreLyric = lyricCols.length
+    ? db.prepare(
+        `INSERT INTO lyrics (${lyricCols.map((c) => `"${c}"`).join(",")}) VALUES (${lyricCols.map(() => "?").join(",")})`,
+      )
+    : null;
   const clearAlbum = db.prepare(`DELETE FROM albums_musics WHERE id_album = ?`);
   const ins = db.prepare(
     `INSERT INTO albums_musics (id_album, id_music, track, id_language) VALUES (?, ?, ?, ?)`,
@@ -218,6 +251,8 @@ if (isMain) {
   const tx = db.transaction(() => {
     clearAlbum.run(parsed.album);
     for (const m of parsed.dupsFull) restoreMusic.run(...cols.map((c) => m[c]));
+    for (const l of parsed.dupsLyrics ?? [])
+      restoreLyric?.run(...lyricCols.map((c) => l[c]));
     for (const r of parsed.rows)
       ins.run(
         parsed.album,
@@ -228,6 +263,6 @@ if (isMain) {
   });
   tx();
   console.log(
-    `ROLLBACK: ${parsed.rows.length} rows do álbum ${parsed.album} + ${parsed.dupsFull.length} musics restauradas de ${last} (sha256 ${sha256(payload).slice(0, 16)}…).`,
+    `ROLLBACK: ${parsed.rows.length} rows do álbum ${parsed.album} + ${parsed.dupsFull.length} musics + ${parsed.dupsLyrics?.length ?? 0} lyrics restauradas de ${last} (sha256 ${sha256(payload).slice(0, 16)}…).`,
   );
 }
