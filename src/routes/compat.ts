@@ -10,6 +10,19 @@ import { readFile as fsReadFile, stat as fsStat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { getDb } from "../db/connection.js";
+
+/**
+ * Normaliza path de arquivo vindo de files.url: SEMPRE com barra inicial.
+ * Caso real (05/12/2026): coletâneas personalizadas gravadas com
+ * 'covers/dinheiro.jpg' (sem barra) — o app montava '.../filecovers/...'
+ * e 404ava capa/áudio. Normalização na emissão blinda qualquer row futura.
+ */
+export function fileUrl(u: unknown): string | null {
+  if (typeof u !== "string" || !u) return u ? String(u) : null;
+  if (u.startsWith("/") || /^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return u;
+  return `/${u}`;
+}
+
 import { resolveBibleCacheDir } from "../lib/bibleCacheDir.js";
 import {
   MULTILINGUE_LANGS,
@@ -299,7 +312,7 @@ compatRoutes.get("/json_db/:file", async (c) => {
           id_album: a.id_album,
           name: a.name,
           color: a.color,
-          url_image: a.url_image || null,
+          url_image: fileUrl(a.url_image),
           subtitle: a.subtitle || "",
           order: a.order,
         })),
@@ -568,16 +581,16 @@ function handleMusicDetail(c: any, db: any, idMusic: number) {
     name: music.name,
     duration: music.duration || null,
     instrumental_duration: music.instrumental_duration || null,
-    url_image: music.url_image || null,
+    url_image: fileUrl(music.url_image),
     image_position: music.image_position ?? null,
-    url_music: music.url_music || null,
-    url_instrumental_music: music.url_instrumental_music || null,
+    url_music: fileUrl(music.url_music),
+    url_instrumental_music: fileUrl(music.url_instrumental_music),
     lyric: lyrics.map((l: any) => ({
       id_lyric: l.id_lyric,
       id_music: l.id_music,
       lyric: l.lyric,
       aux_lyric: l.aux_lyric,
-      url_image: l.url_image || null,
+      url_image: fileUrl(l.url_image),
       image_position: l.image_position ?? null,
       time: l.time,
       instrumental_time: l.instrumental_time,
@@ -588,7 +601,7 @@ function handleMusicDetail(c: any, db: any, idMusic: number) {
       id_album: a.id_album,
       name: a.name,
       track: a.track,
-      url_image: a.url_image || null,
+      url_image: fileUrl(a.url_image),
       order: a.order,
     })),
   });
@@ -638,7 +651,7 @@ function handleAlbumDetail(c: any, db: any, idAlbum: number) {
     id_album: album.id_album,
     name: album.name,
     color: album.color,
-    url_image: album.url_image || null,
+    url_image: fileUrl(album.url_image),
     categories,
     musics: musics.map((m: any) => ({
       id_music: m.id_music,
