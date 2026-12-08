@@ -87,6 +87,8 @@ type MemberEnv = {
   };
 };
 
+type MemberUser = NonNullable<MemberEnv["Variables"]["user"]>;
+
 export const requireMemberAuth: MiddlewareHandler<MemberEnv> =
   createMiddleware<MemberEnv>(async (c, next) => {
     if (!c.get("user")) return c.json({ error: "Não autenticado" }, 401);
@@ -430,8 +432,8 @@ function meResponse(snap: DocSnap, data: Record<string, unknown>) {
 memberAreaRoutes.openapi(getMeRoute, async (c) => {
   const tenant = resolveTenant(c.req.header("X-Tenant"));
   if (!tenant.ok) return c.json({ error: "Tenant inválido" }, 400);
-  const user = c.get("user");
-  if (!user) return c.json({ error: "Não autenticado" }, 401);
+  // requireMemberAuth (middleware da rota) já respondeu 401 sem usuário.
+  const user = c.get("user") as MemberUser;
   const email = normalizeEmail(user.email);
   const db = await getDb();
   const found = await findMemberDoc(db, tenant.tenant, email);
@@ -443,8 +445,8 @@ memberAreaRoutes.openapi(getMeRoute, async (c) => {
 memberAreaRoutes.openapi(patchMeRoute, async (c) => {
   const tenant = resolveTenant(c.req.header("X-Tenant"));
   if (!tenant.ok) return c.json({ error: "Tenant inválido" }, 400);
-  const user = c.get("user");
-  if (!user) return c.json({ error: "Não autenticado" }, 401);
+  // requireMemberAuth (middleware da rota) já respondeu 401 sem usuário.
+  const user = c.get("user") as MemberUser;
   const email = normalizeEmail(user.email);
   const db = await getDb();
   const found = await findMemberDoc(db, tenant.tenant, email);
@@ -486,16 +488,16 @@ function extOf(name: string): string {
 }
 
 function magicOk(bytes: Buffer, ext: string): boolean {
+  // ext já validado contra AVATAR_EXT (todas têm assinatura em AVATAR_MAGIC).
   const sig = AVATAR_MAGIC[ext === "jpeg" ? "jpg" : ext];
-  if (!sig) return false;
   return sig.every((b, i) => bytes[i] === b);
 }
 
 memberAreaRoutes.openapi(avatarRoute, async (c) => {
   const tenant = resolveTenant(c.req.header("X-Tenant"));
   if (!tenant.ok) return c.json({ error: "Tenant inválido" }, 400);
-  const user = c.get("user");
-  if (!user) return c.json({ error: "Não autenticado" }, 401);
+  // requireMemberAuth (middleware da rota) já respondeu 401 sem usuário.
+  const user = c.get("user") as MemberUser;
   const email = normalizeEmail(user.email);
   const db = await getDb();
   const found = await findMemberDoc(db, tenant.tenant, email);
