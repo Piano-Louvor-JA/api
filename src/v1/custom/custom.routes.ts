@@ -1594,7 +1594,8 @@ customRoutes.openapi(updateLyricRoute, (c) => {
     ).run(
       body.lyric ?? lyric.lyric,
       body.aux_lyric ?? lyric.aux_lyric,
-      body.id_file_image ?? lyric.id_file_image,
+      // null = limpar o background (PUT parcial: null não pode cair no ?? do valor atual)
+      "id_file_image" in body ? body.id_file_image : lyric.id_file_image,
       body.time ?? lyric.time,
       body.instrumental_time ?? lyric.instrumental_time,
       body.show_slide ?? lyric.show_slide,
