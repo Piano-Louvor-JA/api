@@ -467,7 +467,8 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
             "INSERT OR IGNORE INTO files (name, path, type, url, size, dir, file_name, duration, image_position) VALUES (?,?,?, ?,0,?,?,?,NULL)",
           )
           .run(file_name, url, type, url, dir, file_name, duration);
-        ids[i] = r.changes > 0 ? Number(r.lastInsertRowid) : null;
+        // findFile acima garante url inédita (UNIQUE em files.url): o INSERT sempre insere
+        ids[i] = Number(r.lastInsertRowid);
         inserted.files += r.changes;
       };
       mkFile(d.url_image, "image", null, 0);
@@ -502,7 +503,8 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
                 file_name,
               );
               inserted.files += r.changes;
-              lfid = r.changes > 0 ? Number(r.lastInsertRowid) : null;
+              // findFile acima garante url inédita: o INSERT sempre insere
+              lfid = Number(r.lastInsertRowid);
             }
           }
           inserted.lyrics += insertDetailedLyric.run(
@@ -574,10 +576,7 @@ export type MediaResult = {
   media_ok: boolean;
 };
 
-async function mirrorMedia(
-  mediaDir: string,
-  dryRun = false,
-): Promise<MediaResult> {
+async function mirrorMedia(mediaDir: string): Promise<MediaResult> {
   const res: MediaResult = {
     media_checked: 0,
     media_downloaded: 0,
@@ -608,10 +607,6 @@ async function mirrorMedia(
         continue;
       }
       processed++;
-      if (dryRun) {
-        res.media_fail++;
-        continue;
-      }
       try {
         const u = new URL(url);
         const rsp = await fetch(`${upstreamApi()}${u.pathname}`, {
@@ -735,7 +730,7 @@ export async function executeSyncRun(
   const db = getDbForRuns();
   const finish = (
     status: "completed" | "failed",
-    result: Record<string, unknown> | null,
+    result: Record<string, unknown>,
     error: string | null,
     digest: string | null,
     phase: "catalog" | "media" | null,
@@ -747,7 +742,7 @@ export async function executeSyncRun(
     ).run(
       status,
       new Date().toISOString(),
-      result ? JSON.stringify(result) : null,
+      JSON.stringify(result),
       error,
       digest,
       phase,

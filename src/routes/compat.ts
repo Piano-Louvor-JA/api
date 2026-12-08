@@ -516,7 +516,7 @@ compatRoutes.get("/json_db/:file", async (c) => {
   // bible_{version}_{book}_{chapter} — lazy proxy
   const bibleMatch = file.match(/^bible_(\d+)_(\d+)_(\d+)$/);
   if (bibleMatch) {
-    return await handleBibleChapter(c, file);
+    return await handleBibleChapter(c, file, bibleMatch[1]);
   }
 
   return c.json({ error: "Arquivo nao encontrado!" }, 404);
@@ -721,12 +721,11 @@ function multilingueLang(_c: any, version: string): string | null {
   return null;
 }
 
-async function handleBibleChapter(c: any, cacheKey: string) {
+async function handleBibleChapter(c: any, cacheKey: string, version: string) {
   const cacheDir = resolveBibleCacheDir();
   mkdirSync(cacheDir, { recursive: true });
   const cacheFile = join(cacheDir, `${cacheKey}.json`);
-  const version = cacheKey.match(/^bible_(\d+)_/)?.[1];
-  const tarLang = version ? multilingueLang(c, version) : null;
+  const tarLang = multilingueLang(c, version);
 
   // Cache de disco multilíngue: carimbo do tarball valida o arquivo velho.
   // Trocar o tarball (deploy de blobs novos) invalida o cache de disco.
