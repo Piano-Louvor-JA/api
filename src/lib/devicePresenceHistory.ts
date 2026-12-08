@@ -233,8 +233,8 @@ export function listRankings(
     }))
     .sort(
       (a, b) =>
-        b.devices - a.devices ||
         b.online - a.online ||
+        b.devices - a.devices ||
         a.label.localeCompare(b.label, "pt-BR"),
     )
     .slice(0, Math.max(1, Math.min(limit, 200)));

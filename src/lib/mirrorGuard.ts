@@ -7,7 +7,7 @@
 import { isAbsolute, relative } from "node:path";
 
 /** Extensões que a API tem motivo para espelhar (mídia do catálogo). */
-const MIRRORABLE_EXT = new Set(["mp3", "bmp", "jpg", "jpeg", "png"]);
+const MIRRORABLE_EXT = new Set(["mp3", "bmp", "jpg", "jpeg", "png", "webp"]);
 
 /**
  * Path é seguro E tem extensão espelhável? Primeira linha de defesa da rota

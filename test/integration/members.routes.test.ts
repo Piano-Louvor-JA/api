@@ -30,7 +30,11 @@ export function fakeFirestore() {
   ): { id: string; data: () => DocData }[] {
     return [...docs.entries()]
       .filter(([, d]) => matches(d, filters))
-      .map(([id, d]) => ({ id, data: () => d }))
+      .map(([id, d]) => ({
+        id,
+        data: () => d,
+        ref: { set: async (data: DocData) => void docs.set(id, data) },
+      }))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
@@ -114,7 +118,13 @@ export function fakeFirestore() {
             async get() {
               let out = [...docs.entries()]
                 .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-                .map(([id, d]) => ({ id, data: () => d }));
+                .map(([id, d]) => ({
+                  id,
+                  data: () => d,
+                  ref: {
+                    set: async (data: DocData) => void docs.set(id, data),
+                  },
+                }));
               if (ctx.startAfterId) {
                 out = out.filter((entry) => entry.id > ctx.startAfterId!);
               }

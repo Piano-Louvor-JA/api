@@ -20,6 +20,10 @@ validateEnv(process.env as Record<string, string | undefined>);
 const { initTelemetry } = await import("./lib/telemetry.js");
 initTelemetry();
 
+// Onda 3 RF-02 (ADR-O3-2): OTel traces — no-op sem OTEL_EXPORTER_OTLP_ENDPOINT
+const { initOtel } = await import("./lib/otel.js");
+await initOtel();
+
 const app = createApp();
 const port = Number(process.env.PORT ?? 3100);
 
@@ -39,6 +43,19 @@ try {
 // Telemetria de dispositivos online: repõe o estado e grava em lote (não-fatal).
 const { bootPresence } = await import("./lib/bootPresence.js");
 await bootPresence();
+
+// SPEC piano-admin-sync-manual RF-08/D8: re-classifica runs 'running' órfãos
+// (perdidos por restart) como 'failed'. Falha aqui não derruba o servidor.
+try {
+  const { recoverOrphanRuns } = await import(
+    "./v1/custom/sync-admin.service.js"
+  );
+  const orphans = recoverOrphanRuns();
+  if (orphans > 0)
+    console.log(`[sync] runs órfãos re-classificados como failed: ${orphans}`);
+} catch (e) {
+  console.error("[sync] recuperação de órfãos falhou (não-fatal):", e);
+}
 
 const server = serve(
   { fetch: app.fetch, port, hostname: "0.0.0.0" },

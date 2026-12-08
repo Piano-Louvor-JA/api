@@ -118,6 +118,52 @@ describe("devicePresenceHistory", () => {
     expect(rank.items).toHaveLength(2);
   });
 
+  it("ranking ordena por online antes de volume 90d", () => {
+    // A: 3 dispositivos, 0 online
+    for (const id of [
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+    ]) {
+      db.prepare(
+        `INSERT INTO device_presence (
+           install_id, platform, church, city, region, country,
+           partner_id, first_seen, last_seen
+         ) VALUES (?, 'desktop-windows', 'Grande', 'X', 'SP', 'BR', NULL, ?, ?)`,
+      ).run(
+        id,
+        new Date(T0 - 86_400_000).toISOString(),
+        new Date(T0 - 86_400_000).toISOString(),
+      );
+    }
+    // B: 1 dispositivo online agora
+    recordHeartbeat(
+      {
+        installId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        platform: "desktop-windows",
+        appVersion: "1.0.0",
+        osName: "Windows",
+        osRelease: "11",
+        osArch: "x64",
+        locale: "pt-BR",
+        timezone: "America/Sao_Paulo",
+        district: null,
+        church: "Pequena Online",
+        partnerId: null,
+      },
+      T0,
+    );
+    flushPresence(db);
+
+    const rank = listRankings("church", 90, 10, T0, db);
+    expect(rank.items[0].key).toBe("pequena online");
+    expect(rank.items[0].online).toBe(1);
+    expect(rank.items[0].devices).toBe(1);
+    expect(rank.items[1].key).toBe("grande");
+    expect(rank.items[1].online).toBe(0);
+    expect(rank.items[1].devices).toBe(3);
+  });
+
   it("mapa BR: verde se online, cinza se só histórico", () => {
     recordHeartbeat(
       {

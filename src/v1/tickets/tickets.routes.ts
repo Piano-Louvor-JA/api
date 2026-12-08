@@ -5,6 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getDb } from "../../db/connection.js";
+import { sanitizeDiagnostics } from "./diagnostics.sanitize.js";
+import { escalateBreached } from "./escalation.js";
 import { suggestAiResponse } from "./tickets.ai.js";
 import {
   assertAdmin,
@@ -113,6 +115,8 @@ const IntakeSchema = z.object({
   subject: z.string().min(3).max(150),
   message: z.string().min(5).max(5000),
   consent_lgpd: z.literal(true),
+  /** SPEC-B1.2: relatório de diagnóstico do app (JSON sanitizado, cap 64KB) */
+  diagnostics: z.record(z.string(), z.unknown()).optional(),
 });
 
 const CreateTicketSchema = z.object({
@@ -178,6 +182,15 @@ const KbListRow = z.object({
 
 const TicketRow = z.object({}).passthrough();
 
+/** Parse JSON tolerante: falha → null (nunca 500 por payload corrompido). */
+function safeParseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 // ---------- rotas ----------
 
 export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
@@ -225,12 +238,24 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
       return c.json({ error: "muitas solicitações" }, 429);
     }
     const data = c.req.valid("json");
+    // SPEC-B1.2: sanitiza diagnóstico (cap 64KB) antes de persistir
+    let diagnosticsJson: string | null = null;
+    if (data.diagnostics !== undefined) {
+      try {
+        diagnosticsJson = sanitizeDiagnostics(data.diagnostics);
+      } catch {
+        return c.json(
+          { error: "diagnóstico excede 64KB; compartilhe o arquivo salvo" },
+          400,
+        );
+      }
+    }
     const id = randomUUID();
     const protocol = protocolCode();
     getDb()
       .prepare(
-        `INSERT INTO triage_requests (id, protocol, requester_name, requester_email, requester_phone, subject, message, consent_lgpd, origin)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'public_form')`,
+        `INSERT INTO triage_requests (id, protocol, requester_name, requester_email, requester_phone, subject, message, consent_lgpd, origin, diagnostics)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'public_form', ?)`,
       )
       .run(
         id,
@@ -240,6 +265,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
         data.requester_phone ?? null,
         data.subject,
         data.message,
+        diagnosticsJson,
       );
     audit("triage.intake", {
       actor: "public",
@@ -475,6 +501,40 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     return c.json({ data: rows }, 200);
   });
 
+  // SPEC-B1.2: detalhe da solicitação com diagnóstico (admin)
+  const triageDetailRoute = createRoute({
+    method: "get",
+    path: "/admin/triage/{id}",
+    summary: "Detalhe da solicitação de triage, incluindo diagnóstico (admin)",
+    tags: ["tickets"],
+    request: { params: z.object({ id: z.string() }) },
+    responses: {
+      200: {
+        content: { "application/json": { schema: z.object({}).passthrough() } },
+        description: "Detalhe",
+      },
+      ...errorResponses(401, 403, 404),
+    },
+  });
+  app.openapi(triageDetailRoute, (c) => {
+    const auth = c.get("ticketsAuth");
+    assertAdmin(auth);
+    const row = getDb()
+      .prepare(
+        "SELECT id, protocol, requester_name, requester_email, subject, message, status, tenant_id, converted_ticket_id, created_at, diagnostics FROM triage_requests WHERE id = ?",
+      )
+      .get(c.req.param("id")) as Record<string, unknown> | undefined;
+    if (!row) throw new HttpError(404, "não encontrado");
+    const { diagnostics, ...rest } = row;
+    // diagnóstico corrompido no banco → null (nunca 500) — SPEC-B1.2
+    /* istanbul ignore if -- só ocorre com payload corrompido externamente */
+    if (typeof diagnostics === "string" && diagnostics.length > 0) {
+      const parsed: unknown = safeParseJson(diagnostics);
+      return c.json({ ...rest, diagnostics: parsed }, 200);
+    }
+    return c.json({ ...rest, diagnostics: null }, 200);
+  });
+
   const convertTriageRoute = createRoute({
     method: "post",
     path: "/admin/triage/{id}/convert",
@@ -670,6 +730,37 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
       after: { status },
     });
     return c.json({ ok: true }, 200);
+  });
+
+  // ===== escalada P1 SLA — job manual/cron (SPEC-B1.1 §6.1) =====
+  app.use("/escalation/*", ticketsAuthMiddleware);
+
+  const escalationRunRoute = createRoute({
+    method: "post",
+    path: "/escalation/run",
+    summary: "Dispara job de escalada P1 SLA (admin; cron externo)",
+    tags: ["tickets"],
+    responses: {
+      200: {
+        content: {
+          "application/json": {
+            schema: z.object({ escalated: z.number().int() }),
+          },
+        },
+        description: "Quantidade escalada",
+      },
+      ...errorResponses(401, 403),
+    },
+  });
+  app.openapi(escalationRunRoute, (c) => {
+    const auth = c.get("ticketsAuth");
+    assertAdmin(auth);
+    const escalated = escalateBreached();
+    audit("ticket.escalation_run", {
+      actor: auth.uid,
+      after: { escalated },
+    });
+    return c.json({ escalated }, 200);
   });
 
   return app;

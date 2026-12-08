@@ -15,6 +15,7 @@ import { rateLimit } from "./middleware/rateLimit.js";
 // SEC-6 Fase 0: telemetria log-only por IP/min (api#127) — nunca bloqueia
 import { telemetryMiddleware } from "./middleware/telemetry.js";
 import { tenantMiddleware } from "./middleware/tenant.middleware.js";
+import { traceRequest } from "./middleware/trace.js";
 import { compatRoutes } from "./routes/compat.js";
 import { albumsRoutes } from "./v1/albums/albums.routes.js";
 import { appRoutes } from "./v1/app/app.routes.js";
@@ -23,6 +24,7 @@ import { catalogRoutes } from "./v1/catalog/catalog.routes.js";
 import { categoriesRoutes } from "./v1/categories/categories.routes.js";
 import { communityReviewRoutes } from "./v1/custom/community-review.routes.js";
 import { customRoutes } from "./v1/custom/custom.routes.js";
+import { memberAreaRoutes } from "./v1/custom/member-area.routes.js";
 import { membersRoutes } from "./v1/custom/members.routes.js";
 import { syncRoutes } from "./v1/custom/sync.routes.js";
 import { geoTimeseriesRoutes } from "./v1/geo/geo-timeseries.routes.js";
@@ -48,6 +50,10 @@ import { zodErrorHook } from "./lib/zodErrorHook.js";
 
 export function createApp() {
   const app = new OpenAPIHono({ defaultHook: zodErrorHook });
+
+  // Onda 3 RF-02: span raiz + x-trace-id + log JSON correlacionado por request.
+  // Primeiro de todos (outermost) para cobrir CORS, rate-limit e rotas.
+  app.use("*", traceRequest);
 
   // Anti-bot/script kiddie (SEC-7): outermost — bloqueia UA de bots antes
   // de qualquer processamento (CORS, rate-limit, rotas)
@@ -221,6 +227,7 @@ export function createApp() {
   app.route("/v1/custom", syncRoutes);
   app.route("/v1/custom", communityReviewRoutes);
   app.route("/v1/custom", membersRoutes);
+  app.route("/v1/custom", memberAreaRoutes);
   app.route("/v1/geo", geoVisitRoutes);
   app.route("/v1/geo", geoTimeseriesRoutes);
   app.route("/v1/telemetry", telemetryRoutes);
