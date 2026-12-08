@@ -216,7 +216,8 @@ export const CreateCustomLyricSchema = z.object({
 export const UpdateCustomLyricSchema = z.object({
   lyric: z.string().min(1).optional(),
   aux_lyric: z.string().optional(),
-  id_file_image: z.number().optional(),
+  /** null = limpar o background da estrofe. */
+  id_file_image: z.number().nullable().optional(),
   time: z.string().optional(),
   instrumental_time: z.string().optional(),
   show_slide: z.number().optional(),
