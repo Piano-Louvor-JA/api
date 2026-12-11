@@ -74,6 +74,11 @@ function revalidateMs(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_REVALIDATE_MS;
 }
 
+/** Versões da SPEC-v2 (migration 041): ids 200-299. */
+function isBibleV2Version(versionId: number): boolean {
+  return versionId >= 200 && versionId <= 299;
+}
+
 function listVersionRows(db: Db): VersionRow[] {
   return (
     (
@@ -86,6 +91,10 @@ function listVersionRows(db: Db): VersionRow[] {
       // Produção grava os ids PT como texto "2.0", "13.0" (import antigo);
       // Number() normaliza. Id não inteiro não tem chave bible_{v}_{b}_{c}.
       .filter((row) => /^\d+(\.0+)?$/.test(String(row.id_version).trim()))
+      // SPEC-v2 ADR-v2-02 (opção A): bundle só com a v1. As versões
+      // 200-213 só têm livros 2000-3399, que listBooks ignora; listadas
+      // aqui, ficariam sempre incompletas. Seguem sob demanda no /json_db.
+      .filter((row) => !isBibleV2Version(Number(row.id_version)))
       .sort(
         (a, b) =>
           a.language.localeCompare(b.language) ||
