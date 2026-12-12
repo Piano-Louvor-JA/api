@@ -67,7 +67,34 @@ export function createApp() {
   // RF-03: CORS configurável via CORS_ORIGINS (default * para compat com apps)
   // allowHeaders explícito: Electron/web mandam X-Partner-Key e X-Client-*
   // (preflight); sem a lista, CORS restrito derruba o OPTIONS.
+  // PG-014/F-03: token especial `loopback` na lista aceita origens
+  // http(s)://(localhost|127.0.0.1|[::1]):<porta> de QUALQUER porta — o
+  // Electron carrega o renderer de um servidor local efêmero
+  // (renderer-server.mjs) cuja porta é escolhida pelo SO; `null` continua
+  // aceito como entrada literal (Electron empacotado via loadFile/file://).
+  const LOOPBACK_ORIGIN_RE =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+  const buildOriginMatcher = (list: string[]) => {
+    const exact = new Set(list.filter((o) => o !== "loopback"));
+    const allowLoopback = list.includes("loopback");
+    return (origin: string): string | undefined => {
+      if (exact.has(origin)) return origin;
+      if (allowLoopback && LOOPBACK_ORIGIN_RE.test(origin)) return origin;
+      return undefined; // sem ACAO — browser bloqueia
+    };
+  };
   const corsOrigins = process.env.CORS_ORIGINS ?? "*";
+  // PG-014/F-03 followup (CAVEAT 1 do review run 4824): fail-closed em
+  // produção — se o .env se perder num deploy, o wildcard default "*" NÃO
+  // pode retornar silenciosamente (fail-open, assimétrico com o F-01 do
+  // /metrics). Startup falha alto e visível; dev/stg mantém o wildcard.
+  if (process.env.NODE_ENV === "production" && !process.env.CORS_ORIGINS) {
+    throw new Error(
+      "CORS fail-closed: NODE_ENV=production exige CORS_ORIGINS definido " +
+        "(wildcard '*' é permitido apenas em dev/stg). Defina CORS_ORIGINS " +
+        "explicitamente no .env de produção.",
+    );
+  }
   const allowHeaders = [
     "Content-Type",
     "Authorization",
@@ -80,7 +107,12 @@ export function createApp() {
   const corsConfig =
     corsOrigins === "*"
       ? { allowHeaders }
-      : { origin: corsOrigins.split(",").map((o) => o.trim()), allowHeaders };
+      : {
+          origin: buildOriginMatcher(
+            corsOrigins.split(",").map((o) => o.trim()),
+          ),
+          allowHeaders,
+        };
   app.use("*", cors(corsConfig));
   // SEC-3 (api#124): CSP por rota — a API não serve HTML (default-src 'none'),
   // mas DUAS superfícies servem: /palco (receiver com script inline + WS) e
@@ -117,6 +149,14 @@ export function createApp() {
     await next();
     const override = cspOverrides.find(([re]) => re.test(c.req.path));
     if (override) c.res.headers.set("content-security-policy", override[1]);
+    // PG-014/F-03: com CORS_ORIGINS restrito o secureHeaders global endurece CORP
+    // para same-origin — mas /file/* (covers/MP3) é embutida cross-origin no-cors
+    // (<img>/<audio>) pelo web PWA e Electron; same-origin aqui quebra a mídia
+    // (ERR_BLOCKED_BY_RESPONSE.NotSameOrigin, reproduzido no stg 11/12/2026).
+    // Override pós-secureHeaders: só /file/* volta a cross-origin.
+    if (corsOrigins !== "*" && /^\/file\//.test(c.req.path)) {
+      c.res.headers.set("cross-origin-resource-policy", "cross-origin");
+    }
   });
   // RF-01: secure headers globais
   app.use(
