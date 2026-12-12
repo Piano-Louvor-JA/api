@@ -67,6 +67,22 @@ export function createApp() {
   // RF-03: CORS configurável via CORS_ORIGINS (default * para compat com apps)
   // allowHeaders explícito: Electron/web mandam X-Partner-Key e X-Client-*
   // (preflight); sem a lista, CORS restrito derruba o OPTIONS.
+  // PG-014/F-03: token especial `loopback` na lista aceita origens
+  // http(s)://(localhost|127.0.0.1|[::1]):<porta> de QUALQUER porta — o
+  // Electron carrega o renderer de um servidor local efêmero
+  // (renderer-server.mjs) cuja porta é escolhida pelo SO; `null` continua
+  // aceito como entrada literal (Electron empacotado via loadFile/file://).
+  const LOOPBACK_ORIGIN_RE =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+  const buildOriginMatcher = (list: string[]) => {
+    const exact = new Set(list.filter((o) => o !== "loopback"));
+    const allowLoopback = list.includes("loopback");
+    return (origin: string): string | undefined => {
+      if (exact.has(origin)) return origin;
+      if (allowLoopback && LOOPBACK_ORIGIN_RE.test(origin)) return origin;
+      return undefined; // sem ACAO — browser bloqueia
+    };
+  };
   const corsOrigins = process.env.CORS_ORIGINS ?? "*";
   const allowHeaders = [
     "Content-Type",
@@ -80,7 +96,12 @@ export function createApp() {
   const corsConfig =
     corsOrigins === "*"
       ? { allowHeaders }
-      : { origin: corsOrigins.split(",").map((o) => o.trim()), allowHeaders };
+      : {
+          origin: buildOriginMatcher(
+            corsOrigins.split(",").map((o) => o.trim()),
+          ),
+          allowHeaders,
+        };
   app.use("*", cors(corsConfig));
   // SEC-3 (api#124): CSP por rota — a API não serve HTML (default-src 'none'),
   // mas DUAS superfícies servem: /palco (receiver com script inline + WS) e
