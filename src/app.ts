@@ -117,6 +117,14 @@ export function createApp() {
     await next();
     const override = cspOverrides.find(([re]) => re.test(c.req.path));
     if (override) c.res.headers.set("content-security-policy", override[1]);
+    // PG-014/F-03: com CORS_ORIGINS restrito o secureHeaders global endurece CORP
+    // para same-origin — mas /file/* (covers/MP3) é embutida cross-origin no-cors
+    // (<img>/<audio>) pelo web PWA e Electron; same-origin aqui quebra a mídia
+    // (ERR_BLOCKED_BY_RESPONSE.NotSameOrigin, reproduzido no stg 11/12/2026).
+    // Override pós-secureHeaders: só /file/* volta a cross-origin.
+    if (corsOrigins !== "*" && /^\/file\//.test(c.req.path)) {
+      c.res.headers.set("cross-origin-resource-policy", "cross-origin");
+    }
   });
   // RF-01: secure headers globais
   app.use(
