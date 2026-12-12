@@ -67,7 +67,19 @@ export function createApp() {
   // RF-03: CORS configurável via CORS_ORIGINS (default * para compat com apps)
   // allowHeaders explícito: Electron/web mandam X-Partner-Key e X-Client-*
   // (preflight); sem a lista, CORS restrito derruba o OPTIONS.
+  // PG-014/F-03-followup: fail-closed em produção — CORS_ORIGINS unset no
+  // boot derruba a API alto e visível (throw), nunca volta ao wildcard "*"
+  // silenciosamente (CAVEAT 1 do review do PR #339). Dev/stg/test mantêm o
+  // default "*". Dupla barreira: validateEnv() também lança (index.ts).
   const corsOrigins = process.env.CORS_ORIGINS ?? "*";
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.CORS_ORIGINS?.trim()
+  ) {
+    throw new Error(
+      "CORS_ORIGINS é obrigatória em produção (fail-closed): defina a lista de origens no .env — não subir com wildcard.",
+    );
+  }
   const allowHeaders = [
     "Content-Type",
     "Authorization",
