@@ -10,11 +10,16 @@ let app: ReturnType<typeof createApp>;
 beforeAll(() => {
   process.env.DB_PATH = ":memory:";
   process.env.NODE_ENV = "production"; // HSTS ativo, como em prod (evidência curl da issue)
+  // PG-014/F-03 followup: production sem CORS_ORIGINS agora lança (fail-closed).
+  // Este teste simula prod-HSTS com comportamento CORP de dev (wildcard
+  // EXPLÍCITO — permitido; só o unset é recusado).
+  process.env.CORS_ORIGINS = "*";
   initDb();
   app = createApp();
 });
 
 afterAll(() => {
+  delete process.env.CORS_ORIGINS;
   closeDb();
 });
 

@@ -113,6 +113,7 @@ jobs:
             -e DB_PATH=/app/data/catalog.db \
             -e MEDIA_DIR=/app/media \
             -e PALCO_RELAY_KEY=smoke-test-key \
+            -e CORS_ORIGINS=https://app.pianolouvorja.com.br,https://pianolouvorja.com.br,https://www.pianolouvorja.com.br \
             piano-api:smoke
           for i in $(seq 1 20); do
             if curl -fsS http://localhost:3100/v1/health > /dev/null 2>&1; then

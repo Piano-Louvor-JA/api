@@ -84,6 +84,9 @@ describe("SEC-5: docs bloqueados em producao", () => {
   });
 
   it("GET /openapi.json responde 404 com NODE_ENV=production", async () => {
+    // PG-014/F-03 followup: production sem CORS_ORIGINS lança (fail-closed) —
+    // stub explícito para este teste focar só no bloqueio de docs (SEC-5).
+    vi.stubEnv("CORS_ORIGINS", "https://app.pianolouvorja.com.br");
     vi.stubEnv("NODE_ENV", "production");
     const prodApp = createApp();
 
@@ -94,6 +97,7 @@ describe("SEC-5: docs bloqueados em producao", () => {
   });
 
   it("GET /doc responde 404 com NODE_ENV=production", async () => {
+    vi.stubEnv("CORS_ORIGINS", "https://app.pianolouvorja.com.br");
     vi.stubEnv("NODE_ENV", "production");
     const prodApp = createApp();
 
