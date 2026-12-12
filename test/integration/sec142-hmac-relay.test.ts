@@ -7,6 +7,9 @@ describe("SEC-142: PALCO_RELAY_KEY obrigatória em produção", () => {
     NODE_ENV: "production",
     PORT: "3100",
     DB_PATH: ":memory:",
+    // PG-014/F-03-followup: CORS_ORIGINS agora é obrigatória em produção
+    // (fail-closed); esses testes focam no guard do PALCO_RELAY_KEY.
+    CORS_ORIGINS: "https://pianolouvorja.com.br",
   };
 
   it("produção SEM PALCO_RELAY_KEY → boot falha", () => {

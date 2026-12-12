@@ -84,16 +84,17 @@ export function createApp() {
       return undefined; // sem ACAO — browser bloqueia
     };
   };
+  // PG-014/F-03-followup: fail-closed em produção — CORS_ORIGINS unset no
+  // boot derruba a API alto e visível (throw), nunca volta ao wildcard "*"
+  // silenciosamente (CAVEAT 1 do review do PR #339). Dev/stg/test mantêm o
+  // default "*". Dupla barreira: validateEnv() também lança (index.ts).
   const corsOrigins = process.env.CORS_ORIGINS ?? "*";
-  // PG-014/F-03 followup (CAVEAT 1 do review run 4824): fail-closed em
-  // produção — se o .env se perder num deploy, o wildcard default "*" NÃO
-  // pode retornar silenciosamente (fail-open, assimétrico com o F-01 do
-  // /metrics). Startup falha alto e visível; dev/stg mantém o wildcard.
-  if (process.env.NODE_ENV === "production" && !process.env.CORS_ORIGINS) {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.CORS_ORIGINS?.trim()
+  ) {
     throw new Error(
-      "CORS fail-closed: NODE_ENV=production exige CORS_ORIGINS definido " +
-        "(wildcard '*' é permitido apenas em dev/stg). Defina CORS_ORIGINS " +
-        "explicitamente no .env de produção.",
+      "CORS_ORIGINS é obrigatória em produção (fail-closed): defina a lista de origens no .env — não subir com wildcard.",
     );
   }
   const allowHeaders = [

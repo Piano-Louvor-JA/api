@@ -10,10 +10,8 @@ let app: ReturnType<typeof createApp>;
 beforeAll(() => {
   process.env.DB_PATH = ":memory:";
   process.env.NODE_ENV = "production"; // HSTS ativo, como em prod (evidência curl da issue)
-  // PG-014/F-03 followup: production sem CORS_ORIGINS agora lança (fail-closed).
-  // Este teste simula prod-HSTS com comportamento CORP de dev (wildcard
-  // EXPLÍCITO — permitido; só o unset é recusado).
-  process.env.CORS_ORIGINS = "*";
+  // PG-014/F-03-followup: CORS_ORIGINS obrigatória em produção (fail-closed)
+  process.env.CORS_ORIGINS = "https://pianolouvorja.com.br";
   initDb();
   app = createApp();
 });
@@ -89,9 +87,23 @@ describe("SEC-3: headers de segurança em todas as rotas", () => {
   });
 
   it("mantém CORP cross-origin em dev (CORS_ORIGINS=*) para mídia do web/Electron", async () => {
-    const res = await app.request("http://localhost/v1/albums");
-    expect(res.headers.get("cross-origin-resource-policy")).toBe(
-      "cross-origin",
-    );
+    // PG-014/F-03-followup: antes este teste rodava sobre o app de PRODUÇÃO
+    // criado no beforeAll — só passava porque o CORS era fail-open (wildcard
+    // default). Agora a produção exige CORS_ORIGINS explícita (CORP fica
+    // same-origin); o wildcard é comportamento de DEV e é testado como tal.
+    const savedNodeEnv = process.env.NODE_ENV;
+    const savedOrigins = process.env.CORS_ORIGINS;
+    process.env.NODE_ENV = "development";
+    delete process.env.CORS_ORIGINS;
+    try {
+      const devApp = createApp();
+      const res = await devApp.request("http://localhost/v1/albums");
+      expect(res.headers.get("cross-origin-resource-policy")).toBe(
+        "cross-origin",
+      );
+    } finally {
+      process.env.NODE_ENV = savedNodeEnv;
+      process.env.CORS_ORIGINS = savedOrigins;
+    }
   });
 });
