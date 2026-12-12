@@ -81,8 +81,21 @@ describe("metrics endpoint", () => {
 
   afterAll(() => app.cleanup());
 
-  it("GET /metrics → 200 com body prometheus", async () => {
+  // PG-014 F-01: /metrics agora exige X-Infra-Token (env INFRA_TOKEN).
+  it("GET /metrics anônimo → 401/403 (gate F-01; antes era 200 aberto)", async () => {
+    delete process.env.INFRA_TOKEN;
     const res = await router.request("/metrics");
-    expect([200, 404]).toContain(res.status);
+    expect([401, 403]).toContain(res.status);
+  });
+
+  it("GET /metrics com token válido → 200 com body prometheus", async () => {
+    process.env.INFRA_TOKEN = "test-infra-token";
+    const res = await router.request("/metrics", {
+      headers: { "X-Infra-Token": "test-infra-token" },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body.length).toBeGreaterThan(0);
+    delete process.env.INFRA_TOKEN;
   });
 });

@@ -9,6 +9,7 @@ import { receiverIdentityScript } from "./lib/receiverIdentity.js";
 import { reportError } from "./lib/telemetry.js";
 import { APP_VERSION } from "./lib/version.js";
 import { antiBotMiddleware } from "./middleware/antiBot.js";
+import { infraTokenAuth } from "./middleware/infraToken.js";
 import { metricsHandler, metricsMiddleware } from "./middleware/metrics.js";
 import { partnerKey } from "./middleware/partnerKey.js";
 import { rateLimit } from "./middleware/rateLimit.js";
@@ -199,7 +200,12 @@ export function createApp() {
     );
   });
 
-  app.get("/metrics", metricsHandler);
+  app.get(
+    "/metrics",
+    // PG-014 F-01: gate X-Infra-Token fail-closed (INFRA_TOKEN)
+    infraTokenAuth,
+    metricsHandler,
+  );
 
   // WT-5J: receiver desktop/TV browser na mesma origem da API/relay.
   // `index: "index.html"` evita redirect que descartaria ?code= e ?api=.
