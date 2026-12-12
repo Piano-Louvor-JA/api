@@ -6,9 +6,11 @@
  *   - `await next()` primeiro; coleta pós-next, try/catch total.
  *   - Rota de baixa cardinalidade: "METHOD rota-registrada" (nunca URL crua —
  *     evita séries explosivas com IDs na URL).
- *   - /metrics NÃO passa pelo próprio coletor (self-scrape não conta request).
- *   - Sem auth no /metrics: só valores agregados e labels de rota; o bind do
- *     container é interno (Prometheus da VM scrapeia via rede interna/tailnet).
+ *   /metrics NÃO passa pelo próprio coletor (self-scrape não conta request).
+ *   PG-014 F-01: /metrics agora exige X-Infra-Token (env INFRA_TOKEN,
+ *   fail-closed — ver src/middleware/infraToken.ts). O bind interno do
+ *   container continua, mas o token blinda qualquer hosting que exponha a
+ *   rota publicamente (caso real: 200 anônimo em prod+stg via Caddy).
  *
  * Métricas:
  *   http_requests_total{method,route,status}     — contador por rota/status
