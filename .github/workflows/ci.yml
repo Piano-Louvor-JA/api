@@ -107,12 +107,16 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Run container and check /v1/health
         run: |
+          # PG-014/F-03-followup: CORS fail-closed em produção — sem
+          # CORS_ORIGINS o container não sobe de propósito (guard em env.ts).
+          # O smoke de production precisa declarar as origens.
           docker run -d --rm --name smoke -p 3100:3100 \
             -e NODE_ENV=production \
             -e PORT=3100 \
             -e DB_PATH=/app/data/catalog.db \
             -e MEDIA_DIR=/app/media \
             -e PALCO_RELAY_KEY=smoke-test-key \
+            -e CORS_ORIGINS=https://app.pianolouvorja.com.br,https://web.pianolouvorja.com.br,https://pianolouvorja.com.br \
             piano-api:smoke
           for i in $(seq 1 20); do
             if curl -fsS http://localhost:3100/v1/health > /dev/null 2>&1; then
@@ -126,6 +130,31 @@ jobs:
           docker logs smoke
           docker stop smoke || true
           exit 1
+      - name: Verify CORS fail-closed (sem CORS_ORIGINS o container NÃO sobe)
+        run: |
+          # PG-014/F-03-followup: em NODE_ENV=production sem CORS_ORIGINS,
+          # o guard lança na inicialização e o processo sai != 0.
+          # Saída 0 aqui seria regressão do fail-closed (fail-open).
+          set +e
+          docker run --rm --name smoke-failclosed \
+            -e NODE_ENV=production \
+            -e PORT=3100 \
+            -e DB_PATH=/app/data/catalog.db \
+            -e MEDIA_DIR=/app/media \
+            -e PALCO_RELAY_KEY=smoke-test-key \
+            piano-api:smoke > /tmp/smoke-failclosed.log 2>&1
+          code=$?
+          set -e
+          cat /tmp/smoke-failclosed.log
+          if [ "$code" -eq 0 ]; then
+            echo "::error::Container subiu SEM CORS_ORIGINS em production — fail-open (regressão do guard)"
+            exit 1
+          fi
+          if ! grep -q "CORS_ORIGINS" /tmp/smoke-failclosed.log; then
+            echo "::error::Container falhou por outro motivo que não o guard CORS"
+            exit 1
+          fi
+          echo "✅ fail-closed OK: container recusou subir sem CORS_ORIGINS"
 
   audit:
     name: Security Audit
