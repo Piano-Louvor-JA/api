@@ -17,6 +17,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  delete process.env.CORS_ORIGINS;
   closeDb();
 });
 

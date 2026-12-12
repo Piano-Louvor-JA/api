@@ -9,6 +9,7 @@ import { receiverIdentityScript } from "./lib/receiverIdentity.js";
 import { reportError } from "./lib/telemetry.js";
 import { APP_VERSION } from "./lib/version.js";
 import { antiBotMiddleware } from "./middleware/antiBot.js";
+import { infraTokenAuth } from "./middleware/infraToken.js";
 import { metricsHandler, metricsMiddleware } from "./middleware/metrics.js";
 import { partnerKey } from "./middleware/partnerKey.js";
 import { rateLimit } from "./middleware/rateLimit.js";
@@ -67,6 +68,22 @@ export function createApp() {
   // RF-03: CORS configurável via CORS_ORIGINS (default * para compat com apps)
   // allowHeaders explícito: Electron/web mandam X-Partner-Key e X-Client-*
   // (preflight); sem a lista, CORS restrito derruba o OPTIONS.
+  // PG-014/F-03: token especial `loopback` na lista aceita origens
+  // http(s)://(localhost|127.0.0.1|[::1]):<porta> de QUALQUER porta — o
+  // Electron carrega o renderer de um servidor local efêmero
+  // (renderer-server.mjs) cuja porta é escolhida pelo SO; `null` continua
+  // aceito como entrada literal (Electron empacotado via loadFile/file://).
+  const LOOPBACK_ORIGIN_RE =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+  const buildOriginMatcher = (list: string[]) => {
+    const exact = new Set(list.filter((o) => o !== "loopback"));
+    const allowLoopback = list.includes("loopback");
+    return (origin: string): string | undefined => {
+      if (exact.has(origin)) return origin;
+      if (allowLoopback && LOOPBACK_ORIGIN_RE.test(origin)) return origin;
+      return undefined; // sem ACAO — browser bloqueia
+    };
+  };
   // PG-014/F-03-followup: fail-closed em produção — CORS_ORIGINS unset no
   // boot derruba a API alto e visível (throw), nunca volta ao wildcard "*"
   // silenciosamente (CAVEAT 1 do review do PR #339). Dev/stg/test mantêm o
@@ -92,7 +109,12 @@ export function createApp() {
   const corsConfig =
     corsOrigins === "*"
       ? { allowHeaders }
-      : { origin: corsOrigins.split(",").map((o) => o.trim()), allowHeaders };
+      : {
+          origin: buildOriginMatcher(
+            corsOrigins.split(",").map((o) => o.trim()),
+          ),
+          allowHeaders,
+        };
   app.use("*", cors(corsConfig));
   // SEC-3 (api#124): CSP por rota — a API não serve HTML (default-src 'none'),
   // mas DUAS superfícies servem: /palco (receiver com script inline + WS) e
@@ -129,6 +151,14 @@ export function createApp() {
     await next();
     const override = cspOverrides.find(([re]) => re.test(c.req.path));
     if (override) c.res.headers.set("content-security-policy", override[1]);
+    // PG-014/F-03: com CORS_ORIGINS restrito o secureHeaders global endurece CORP
+    // para same-origin — mas /file/* (covers/MP3) é embutida cross-origin no-cors
+    // (<img>/<audio>) pelo web PWA e Electron; same-origin aqui quebra a mídia
+    // (ERR_BLOCKED_BY_RESPONSE.NotSameOrigin, reproduzido no stg 11/12/2026).
+    // Override pós-secureHeaders: só /file/* volta a cross-origin.
+    if (corsOrigins !== "*" && /^\/file\//.test(c.req.path)) {
+      c.res.headers.set("cross-origin-resource-policy", "cross-origin");
+    }
   });
   // RF-01: secure headers globais
   app.use(
@@ -211,7 +241,12 @@ export function createApp() {
     );
   });
 
-  app.get("/metrics", metricsHandler);
+  app.get(
+    "/metrics",
+    // PG-014 F-01: gate X-Infra-Token fail-closed (INFRA_TOKEN)
+    infraTokenAuth,
+    metricsHandler,
+  );
 
   // WT-5J: receiver desktop/TV browser na mesma origem da API/relay.
   // `index: "index.html"` evita redirect que descartaria ?code= e ?api=.
