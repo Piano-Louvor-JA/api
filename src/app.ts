@@ -84,6 +84,17 @@ export function createApp() {
     };
   };
   const corsOrigins = process.env.CORS_ORIGINS ?? "*";
+  // PG-014/F-03 followup (CAVEAT 1 do review run 4824): fail-closed em
+  // produção — se o .env se perder num deploy, o wildcard default "*" NÃO
+  // pode retornar silenciosamente (fail-open, assimétrico com o F-01 do
+  // /metrics). Startup falha alto e visível; dev/stg mantém o wildcard.
+  if (process.env.NODE_ENV === "production" && !process.env.CORS_ORIGINS) {
+    throw new Error(
+      "CORS fail-closed: NODE_ENV=production exige CORS_ORIGINS definido " +
+        "(wildcard '*' é permitido apenas em dev/stg). Defina CORS_ORIGINS " +
+        "explicitamente no .env de produção.",
+    );
+  }
   const allowHeaders = [
     "Content-Type",
     "Authorization",
