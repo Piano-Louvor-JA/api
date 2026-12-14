@@ -21,7 +21,7 @@ import {
 // Contrato canônico do sync (B16/A7): validação falha ⇒ 400 "Payload
 // inválido" — NÃO o "Parâmetros inválidos" genérico do zodErrorHook
 // (byte-compat do cliente v1, testes onda1).
-const syncErrorHook = (
+export const syncErrorHook = (
   result: { success: boolean; error?: { issues: unknown[] } },
   c: { json: (body: unknown, status: 400) => unknown },
 ): unknown => {
@@ -40,7 +40,10 @@ export const syncRoutes = new OpenAPIHono<CustomAuthEnv & TenantEnv>({
 // JSON malformado chega como HTTPException("Malformed JSON in request body")
 // do validador do zod-openapi (upstream do handler) — contrato legado B16
 // exige 400 "JSON inválido", não 500.
-syncRoutes.onError((err, c) => {
+export function syncOnError(
+  err: Error,
+  c: { json: (body: unknown, status: 400 | 500) => Response },
+): Response {
   if (
     err instanceof Error &&
     err.message.includes("Malformed JSON in request body")
@@ -49,7 +52,9 @@ syncRoutes.onError((err, c) => {
   }
   console.error("[sync] erro não tratado:", err);
   return c.json({ error: "Erro interno no sync" }, 500);
-});
+}
+
+syncRoutes.onError(syncOnError);
 
 // Mesma definição do custom.routes (default "piano") — o teste de OpenAPI
 // exige default:"piano" no schema X-Tenant e header documentado em TODA
@@ -124,24 +129,12 @@ const syncRoute = createRoute({
 });
 
 syncRoutes.openapi(syncRoute, async (c) => {
-  let raw: unknown;
-  try {
-    raw = await c.req.json();
-  } catch {
-    return c.json({ error: "JSON inválido" }, 400);
-  }
-
-  const parsed = SyncRequestSchema.safeParse(raw);
-  if (!parsed.success) {
-    return c.json(
-      { error: "Payload inválido", details: parsed.error.issues.slice(0, 10) },
-      400,
-    );
-  }
-
+  // Body já validado pelo OpenAPI (defaultHook → 400 "Payload inválido").
+  // JSON malformado sobe ao onError como "JSON inválido" (B16).
+  const body = c.req.valid("json");
   try {
     const user = c.get("user") as { id_user: number };
-    const result = runSync(user.id_user, parsed.data, c.get("tenantId"));
+    const result = runSync(user.id_user, body, c.get("tenantId"));
     return c.json(result, 200);
   } catch (error) {
     console.error("[sync] erro:", error);
