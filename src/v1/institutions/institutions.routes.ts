@@ -497,7 +497,7 @@ const moveRoute = createRoute({
 // adminAuth fail-closed via ADMIN_EMAILS.
 institutionsRoutes.use("*", optionalAuth, firebaseAuth, adminAuth);
 
-function actorEmail(c: {
+export function actorEmail(c: {
   get: (k: "user") => { email: string } | undefined;
 }): string | null {
   return c.get("user")?.email ?? null;

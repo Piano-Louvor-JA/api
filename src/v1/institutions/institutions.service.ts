@@ -166,10 +166,9 @@ function requireLink(
 function requireMaxDepth(
   db: Database.Database,
   parentId: number,
-  parentType: string | null,
+  parentType: string,
   childType: string,
 ): void {
-  if (parentType === null) return;
   const link = db
     .prepare(
       "SELECT max_depth FROM institution_type_links WHERE parent_type = ? AND child_type = ? AND active = 1",
@@ -225,7 +224,7 @@ function recordChange(
     actor,
     action,
     before === null ? null : JSON.stringify(before),
-    after === null ? null : JSON.stringify(after),
+    JSON.stringify(after),
   );
 }
 
