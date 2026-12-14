@@ -66,6 +66,11 @@ describe("infraTokenAuth (/metrics)", () => {
     );
   });
 
+  it("INFRA_TOKEN ausente → infraTokenValid false (fail-closed)", () => {
+    delete process.env.INFRA_TOKEN;
+    expect(infraTokenValid("tok-123")).toBe(false);
+  });
+
   it("INFRA_TOKEN vazio/whitespace → fail-closed (infraTokenValid false)", () => {
     process.env.INFRA_TOKEN = "   ";
     expect(infraTokenValid("   ")).toBe(false);
