@@ -1365,6 +1365,373 @@
         }
       }
     },
+    "/v1/custom/sync": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Sync batch LWW (P3) com diff incremental PG-054: `since` = cursor opaco (seq server-side por usuário). Ausente ⇒ envelope v1 byte-compatível (A7/RF-016); malformado ⇒ 400 (C-04). Sempre autenticado.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "collections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "client_uuid": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "description": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 2000
+                        },
+                        "author_name": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 200
+                        },
+                        "musics": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "client_uuid": {
+                                "type": "string",
+                                "minLength": 8,
+                                "maxLength": 64
+                              },
+                              "name": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 300
+                              },
+                              "lyric": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "auxiliary_lyric": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "duration": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "official_music_id": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "lyrics": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "lyric": {
+                                      "type": "string"
+                                    },
+                                    "aux_lyric": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "time": {
+                                      "type": "string",
+                                      "default": "00:00"
+                                    },
+                                    "instrumental_time": {
+                                      "type": "string",
+                                      "default": "00:00"
+                                    },
+                                    "show_slide": {
+                                      "type": "integer",
+                                      "default": 1
+                                    },
+                                    "order": {
+                                      "type": "integer",
+                                      "default": 0
+                                    }
+                                  },
+                                  "required": ["lyric"]
+                                },
+                                "maxItems": 200
+                              },
+                              "updated_at": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "deleted_at": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              }
+                            },
+                            "required": ["client_uuid", "updated_at"]
+                          },
+                          "maxItems": 2000
+                        },
+                        "updated_at": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deleted_at": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        }
+                      },
+                      "required": ["client_uuid", "name", "updated_at"]
+                    },
+                    "maxItems": 500
+                  },
+                  "operator_state": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "client_uuid": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 64
+                        },
+                        "namespace": {
+                          "type": "string",
+                          "enum": [
+                            "liturgy",
+                            "scheduled",
+                            "stage",
+                            "timer",
+                            "prefs"
+                          ]
+                        },
+                        "key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "value_json": {
+                          "type": "string",
+                          "maxLength": 1000000
+                        },
+                        "updated_at": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deleted_at": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "client_uuid",
+                        "namespace",
+                        "key",
+                        "value_json",
+                        "updated_at"
+                      ]
+                    },
+                    "maxItems": 500
+                  },
+                  "since": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "required": ["collections"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envelope de sincronização",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "operator_state": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "server_seq": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["collections"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido ou cursor `since` malformado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno no sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/sync/catalog-manifest": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Manifest do catálogo oficial por idioma/recurso (sha256 por recurso) para diff incremental — RF-011 §5.5. Sempre autenticado.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Manifest do catálogo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "server_time": {
+                      "type": "number"
+                    },
+                    "languages": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "albums": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          },
+                          "musics": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          },
+                          "bible_books": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          },
+                          "bible_versions": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "required": [
+                          "albums",
+                          "musics",
+                          "bible_books",
+                          "bible_versions"
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["server_time", "languages"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno no manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/custom/collections": {
       "get": {
         "tags": ["custom"],
