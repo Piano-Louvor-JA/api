@@ -30,6 +30,8 @@ import { membersRoutes } from "./v1/custom/members.routes.js";
 import { syncRoutes } from "./v1/custom/sync.routes.js";
 import { geoTimeseriesRoutes } from "./v1/geo/geo-timeseries.routes.js";
 import { geoVisitRoutes } from "./v1/geo/geo-visit.routes.js";
+// Domínio instituições (SPEC PG-019 v1.1.0 M2) — módulo novo fora de custom
+import { institutionsRoutes } from "./v1/institutions/institutions.routes.js";
 // Rotas OpenAPI (V1)
 import { liturgyRoutes } from "./v1/liturgy/liturgy.routes.js";
 import { musicsRoutes } from "./v1/musics/musics.routes.js";
@@ -275,6 +277,7 @@ export function createApp() {
   app.route("/v1/custom", communityReviewRoutes);
   app.route("/v1/custom", membersRoutes);
   app.route("/v1/custom", memberAreaRoutes);
+  app.route("/v1/institutions", institutionsRoutes);
   app.route("/v1/geo", geoVisitRoutes);
   app.route("/v1/geo", geoTimeseriesRoutes);
   app.route("/v1/telemetry", telemetryRoutes);
