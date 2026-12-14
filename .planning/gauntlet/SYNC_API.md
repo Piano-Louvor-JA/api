@@ -87,3 +87,32 @@ Por item (collection **e** music, comparados por `client_uuid`):
   boot do servidor, B5).
 - Quota: 100 MB/owner (soma `files.size` de músicas vivas; tombstones não
   somam, B12). Config via `CUSTOM_QUOTA_MB`.
+
+## Diff incremental (PG-054 sync v2 — SPEC-PG054-SYNC-V2 v2.1.0, §5.5/RF-010/RF-011)
+
+`POST /v1/custom/sync` aceita parâmetro opcional `since` (string opaca —
+implementação atual: decimal do `seq` server-side monotônico por usuário,
+coluna aditiva da migration 045; **nunca** relógio de cliente, D6).
+
+| Situação | Resposta |
+|---|---|
+| sem `since` | integral, **byte-compatível com cliente v1** (nenhum campo novo; A7/RF-016) |
+| `since` presente | `operator_state` = itens com `seq > since` (ORDENADO por seq, **incluindo tombstones** — propagação de exclusão RF-015/C-03) + `cursor` novo (posição atual) |
+| `since` repetido (antigo) | itens repetidos — aplicação idempotente (A6/C-02) |
+| `since` futuro | `operator_state: []` + `cursor` atual (A6) |
+| `since` malformado | 400 canônico `{"error":"Payload inválido","details":[...]}` (C-04 — escolha documentada; diff é otimização, perda de cursor ⇒ full pull) |
+
+Backfill preguiçoso: linhas legadas (pré-045) ficam `seq NULL` até o próximo
+apply vencedor (§9). Falha de item é isolada (C-06): `item_errors:
+[{client_uuid, error}]` (campo aditivo, só quando não vazio).
+
+`GET /v1/custom/sync/catalog-manifest` (Bearer): manifest de mudanças do
+catálogo oficial por idioma/recurso (RF-011) — por language: `albums`,
+`musics`, `bible_books`, `bible_versions`, cada `{count, max_id, updated_at,
+sha256}`. sha256 = digest canônico sobre `id|name` ordenado; tabelas de
+catálogo não têm `updated_at` (campo null — hash é a detecção de mudança).
+Cliente compara hash por recurso e baixa só o delta.
+
+Fixtures de contrato tri-frente: repo docs `specs/sync-v2/fixtures/`
+(source of truth, D10) + cópia golden idêntica em `test/fixtures/sync-v2/`
+(RF-012). Engine `collections` P3 intocada; WS palco/receiver/relay: zero diff.

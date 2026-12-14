@@ -52,7 +52,9 @@ describe("OpenAPI Docs", () => {
     // SPEC admin-conteudo-global v1.1.0: +2 GET admin/collections + admin/musics → 57
     // SPEC piano-admin-sync-manual v1.0.0: +2 POST/GET admin/sync → 59
     // SPEC piano-site-area-membro v1.0.0: +6 rotas member-area (register/reset/me/avatar/invite) → 65
-    expect(customOperations).toHaveLength(65);
+    // SPEC PG-054 sync v2 FROZEN v2.1.0 §265: +2 rotas sync (POST /sync diff
+    // incremental + GET /sync/catalog-manifest) — OpenAPI regenerado → 67
+    expect(customOperations).toHaveLength(67);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),
@@ -84,7 +86,12 @@ describe("SEC-5: docs bloqueados em producao", () => {
   });
 
   it("GET /openapi.json responde 404 com NODE_ENV=production", async () => {
+    // PG-014/F-03 followup: production sem CORS_ORIGINS lança (fail-closed) —
+    // stub explícito para este teste focar só no bloqueio de docs (SEC-5).
+    vi.stubEnv("CORS_ORIGINS", "https://app.pianolouvorja.com.br");
     vi.stubEnv("NODE_ENV", "production");
+    // PG-014/F-03-followup: CORS_ORIGINS obrigatória em produção (fail-closed)
+    vi.stubEnv("CORS_ORIGINS", "https://pianolouvorja.com.br");
     const prodApp = createApp();
 
     const res = await prodApp.request("/openapi.json");
@@ -94,7 +101,10 @@ describe("SEC-5: docs bloqueados em producao", () => {
   });
 
   it("GET /doc responde 404 com NODE_ENV=production", async () => {
+    vi.stubEnv("CORS_ORIGINS", "https://app.pianolouvorja.com.br");
     vi.stubEnv("NODE_ENV", "production");
+    // PG-014/F-03-followup: CORS_ORIGINS obrigatória em produção (fail-closed)
+    vi.stubEnv("CORS_ORIGINS", "https://pianolouvorja.com.br");
     const prodApp = createApp();
 
     const res = await prodApp.request("/doc");
