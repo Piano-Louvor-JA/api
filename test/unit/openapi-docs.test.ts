@@ -52,7 +52,9 @@ describe("OpenAPI Docs", () => {
     // SPEC admin-conteudo-global v1.1.0: +2 GET admin/collections + admin/musics → 57
     // SPEC piano-admin-sync-manual v1.0.0: +2 POST/GET admin/sync → 59
     // SPEC piano-site-area-membro v1.0.0: +6 rotas member-area (register/reset/me/avatar/invite) → 65
-    expect(customOperations).toHaveLength(65);
+    // SPEC PG-054 sync v2 FROZEN v2.1.0 §265: +2 rotas sync (POST /sync diff
+    // incremental + GET /sync/catalog-manifest) — OpenAPI regenerado → 67
+    expect(customOperations).toHaveLength(67);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),

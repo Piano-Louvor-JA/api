@@ -24,6 +24,7 @@
  * Response: { server_time, applied: {created, updated}, collections: [...],
  *             conflicts: [{client_uuid, resolution}] }
  */
+import { createHash } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
@@ -87,6 +88,14 @@ export const OperatorStateSchema = z.object({
 export const SyncRequestSchema = z.object({
   collections: z.array(CustomSyncCollectionSchema).max(500),
   operator_state: z.array(OperatorStateSchema).max(500).optional(),
+  // PG-054 §5.5/RF-010: cursor opaco do diff incremental. Implementação atual:
+  // string decimal do `seq` server-side por usuário. Malformado ⇒ 400 canônico
+  // (C-04); futuro ⇒ resposta vazia + cursor atual (A6); ausente ⇒ resposta
+  // integral byte-compatível com cliente v1 (A7/RF-016).
+  since: z
+    .string()
+    .regex(/^\d{1,19}$/, "cursor inválido")
+    .optional(),
 });
 
 export type SyncRequest = z.infer<typeof SyncRequestSchema>;
@@ -460,13 +469,36 @@ export function runSync(userId: number, body: SyncRequest, tenantId = "piano") {
   const db = getDb();
   const applied = { created: 0, updated: 0 };
   const conflicts: Array<{ client_uuid: string; resolution: string }> = [];
+  const itemErrors: Array<{ client_uuid: string; error: string }> = [];
 
   for (const col of body.collections) {
     applyCollection(db, userId, tenantId, col, applied, conflicts);
   }
 
   if (body.operator_state?.length) {
-    applyOperatorState(db, userId, body.operator_state, applied, conflicts);
+    applyOperatorState(
+      db,
+      userId,
+      body.operator_state,
+      applied,
+      conflicts,
+      itemErrors,
+    );
+  }
+
+  // PG-054 §5.5/RF-010: `since` presente ⇒ diff (só itens com seq > cursor) +
+  // cursor novo; ausente ⇒ resposta integral byte-compatível (A7/RF-016).
+  if (body.since !== undefined) {
+    const sinceSeq = Number(body.since);
+    return {
+      server_time: nowMs(),
+      applied,
+      conflicts,
+      collections: loadServerCollections(db, userId, tenantId),
+      operator_state: loadServerOperatorStateDiff(db, userId, sinceSeq),
+      cursor: String(currentSeq(db, userId)),
+      ...(itemErrors.length > 0 ? { item_errors: itemErrors } : {}),
+    };
   }
 
   return {
@@ -477,12 +509,123 @@ export function runSync(userId: number, body: SyncRequest, tenantId = "piano") {
     ...(body.operator_state !== undefined
       ? { operator_state: loadServerOperatorState(db, userId) }
       : {}),
+    ...(itemErrors.length > 0 ? { item_errors: itemErrors } : {}),
   };
+}
+
+// ── PG-054 RF-011: manifest de mudanças do catálogo oficial ────────────
+// Shape derivado da RF-011 (§5.5): por idioma/recurso → count, max_id,
+// sha256 (hex digest canônico sobre "id|name" ordenado). As tabelas de
+// catálogo (albums/musics/bible_*) NÃO têm coluna updated_at — o hash é a
+// detecção de mudança; `updated_at` permanece null até o catálogo ganhar
+// timestamps (decisão de schema fora do diff). Cliente compara o hash por
+// recurso e re-baixa SÓ o delta — nunca full-refetch quando diff basta.
+
+export type CatalogManifestEntry = {
+  count: number;
+  max_id: number;
+  updated_at: number | null;
+  sha256: string;
+};
+
+export type CatalogManifest = {
+  server_time: number;
+  languages: Record<
+    string,
+    {
+      albums: CatalogManifestEntry;
+      musics: CatalogManifestEntry;
+      bible_books: CatalogManifestEntry;
+      bible_versions: CatalogManifestEntry;
+    }
+  >;
+};
+
+function resourceEntry(
+  db: ReturnType<typeof getDb>,
+  sql: string,
+  lang: string,
+): CatalogManifestEntry {
+  const rows = db.prepare(sql).all(lang) as Array<{
+    id: number | string;
+    name: string | null;
+  }>;
+  const canonical = rows.map((r) => `${r.id}|${r.name ?? ""}`).join("\n");
+  const sha256 = createHash("sha256").update(canonical).digest("hex");
+  const maxId = rows.length > 0 ? Number(rows[rows.length - 1].id) : 0;
+  return { count: rows.length, max_id: maxId, updated_at: null, sha256 };
+}
+
+export function buildCatalogManifest(
+  db: ReturnType<typeof getDb>,
+): CatalogManifest {
+  const langs = db
+    .prepare(`SELECT id_language FROM languages ORDER BY id_language`)
+    .all() as Array<{ id_language: string }>;
+
+  const languages: CatalogManifest["languages"] = {};
+  for (const { id_language } of langs) {
+    languages[id_language] = {
+      albums: resourceEntry(
+        db,
+        `SELECT id_album AS id, name FROM albums WHERE id_language = ? ORDER BY id_album`,
+        id_language,
+      ),
+      musics: resourceEntry(
+        db,
+        `SELECT id_music AS id, name FROM musics WHERE id_language = ? ORDER BY id_music`,
+        id_language,
+      ),
+      bible_books: resourceEntry(
+        db,
+        `SELECT id_book AS id, name FROM bible_books WHERE id_language = ? ORDER BY id_book`,
+        id_language,
+      ),
+      bible_versions: resourceEntry(
+        db,
+        `SELECT id_version AS id, name FROM bible_versions WHERE language = ? ORDER BY id_version`,
+        id_language,
+      ),
+    };
+  }
+  return { server_time: nowMs(), languages };
+}
+
+/**
+ * Próximo seq monotônico por usuário (contador transacional — D6).
+ * Linhas legadas (seq NULL) não afetam a monotonicidade.
+ */
+function nextSeq(db: ReturnType<typeof getDb>, userId: number): number {
+  db.prepare(
+    `INSERT INTO operator_state_seq_counters (id_user, last_seq)
+     VALUES (?, 1)
+     ON CONFLICT(id_user) DO UPDATE SET last_seq = last_seq + 1`,
+  ).run(userId);
+  const row = db
+    .prepare(
+      `SELECT last_seq FROM operator_state_seq_counters WHERE id_user = ?`,
+    )
+    .get(userId) as { last_seq: number };
+  return row.last_seq;
+}
+
+function currentSeq(db: ReturnType<typeof getDb>, userId: number): number {
+  const row = db
+    .prepare(
+      `SELECT last_seq FROM operator_state_seq_counters WHERE id_user = ?`,
+    )
+    .get(userId) as { last_seq: number } | undefined;
+  return row?.last_seq ?? 0;
 }
 
 /**
  * LWW do estado do operador (sync v2). Mesma semântica das coletâneas:
  * client vence por updated_at_ms; tombstone nunca ressuscita.
+ *
+ * PG-054: cada apply vencedor grava `seq` monotônico por usuário (diff
+ * incremental, §5.5/RF-010; backfill preguiçoso — linha legada ganha seq no
+ * próximo apply vencedor). Falha de item é ISOLADA (C-06): item que falha
+ * vai para `item_errors` e não corrompe os demais do lote.
  */
 function applyOperatorState(
   db: ReturnType<typeof getDb>,
@@ -490,57 +633,105 @@ function applyOperatorState(
   items: OperatorStateItem[],
   applied: { created: number; updated: number },
   conflicts: Array<{ client_uuid: string; resolution: string }>,
+  itemErrors: Array<{ client_uuid: string; error: string }>,
 ): boolean {
   const insert = db.prepare(`
     INSERT INTO operator_state
-      (id_user, namespace, key, value_json, client_uuid, updated_at_ms, deleted_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+      (id_user, namespace, key, value_json, client_uuid, updated_at_ms, deleted_at, seq)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const update = db.prepare(`
     UPDATE operator_state
-       SET namespace = ?, key = ?, value_json = ?, updated_at_ms = ?, deleted_at = ?
+       SET namespace = ?, key = ?, value_json = ?, updated_at_ms = ?, deleted_at = ?, seq = ?
      WHERE client_uuid = ?
   `);
 
   for (const item of items) {
-    const existing = db
-      .prepare(`SELECT * FROM operator_state WHERE client_uuid = ?`)
-      .get(item.client_uuid) as
-      | { updated_at_ms: number; deleted_at: number | null }
-      | undefined;
+    try {
+      const existing = db
+        .prepare(
+          `SELECT updated_at_ms FROM operator_state WHERE client_uuid = ?`,
+        )
+        .get(item.client_uuid) as { updated_at_ms: number } | undefined;
 
-    if (!existing) {
-      insert.run(
-        userId,
-        item.namespace,
-        item.key,
-        item.value_json,
-        item.client_uuid,
-        item.updated_at,
-        item.deleted_at ?? null,
-      );
-      applied.created += 1;
-      continue;
-    }
+      if (!existing) {
+        insert.run(
+          userId,
+          item.namespace,
+          item.key,
+          item.value_json,
+          item.client_uuid,
+          item.updated_at,
+          item.deleted_at ?? null,
+          nextSeq(db, userId),
+        );
+        applied.created += 1;
+        continue;
+      }
 
-    if (item.updated_at > existing.updated_at_ms) {
-      update.run(
-        item.namespace,
-        item.key,
-        item.value_json,
-        item.updated_at,
-        item.deleted_at ?? null,
-        item.client_uuid,
-      );
-      applied.updated += 1;
-    } else {
-      conflicts.push({
+      if (item.updated_at > existing.updated_at_ms) {
+        update.run(
+          item.namespace,
+          item.key,
+          item.value_json,
+          item.updated_at,
+          item.deleted_at ?? null,
+          nextSeq(db, userId),
+          item.client_uuid,
+        );
+        applied.updated += 1;
+      } else {
+        conflicts.push({
+          client_uuid: item.client_uuid,
+          resolution: "server_wins",
+        });
+      }
+    } catch (error) {
+      // C-06: falha isolada por item — o restante do lote é aplicado.
+      itemErrors.push({
         client_uuid: item.client_uuid,
-        resolution: "server_wins",
+        error: error instanceof Error ? error.message : String(error),
       });
     }
   }
   return true;
+}
+
+/**
+ * Diff do estado do operador (RF-010): itens com seq > cursor, INCLUSIVE
+ * tombstones (propagação de exclusão entre frentes, RF-015/C-03 — o pull
+ * integral legado segue filtrando tombstones). Shape das linhas idêntico ao
+ * pull integral (seq nunca vaza no payload — cursor é a posição).
+ */
+function loadServerOperatorStateDiff(
+  db: ReturnType<typeof getDb>,
+  userId: number,
+  sinceSeq: number,
+): Array<{
+  client_uuid: string;
+  namespace: string;
+  key: string;
+  value_json: string;
+  updated_at_ms: number;
+  deleted_at: number | null;
+}> {
+  return (
+    db
+      .prepare(
+        `SELECT client_uuid, namespace, key, value_json, updated_at_ms, deleted_at
+         FROM operator_state
+         WHERE id_user = ? AND seq IS NOT NULL AND seq > ?
+         ORDER BY seq`,
+      )
+      .all(userId, sinceSeq) as Array<{
+      client_uuid: string;
+      namespace: string;
+      key: string;
+      value_json: string;
+      updated_at_ms: number;
+      deleted_at: number | null;
+    }>
+  ).map((row) => ({ ...row }));
 }
 
 function loadServerOperatorState(
