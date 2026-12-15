@@ -182,6 +182,8 @@ const ENV_KEYS = [
   ...Object.keys(env),
   "UPSTREAM_API",
   "UPSTREAM_API_PUBLIC",
+  "UPSTREAM_FILES",
+  "SYNC_MEDIA_CAP",
 ] as const;
 const savedEnv: Record<string, string | undefined> = {};
 
@@ -734,6 +736,7 @@ describe("executeSyncRun", () => {
   });
 
   it("fase de mídia: filtro de extensão, skip existente, falhas e cap por run", async () => {
+    enterTmpCwd(true); // mediaRoot = cwd/media isolado (não suja o repo)
     const entries = baseEntries();
     writeStateFile({
       schema: 2,
@@ -747,6 +750,7 @@ describe("executeSyncRun", () => {
       "INSERT INTO files (name, path, type, url) VALUES (?,?,'audio',?)",
     );
     const H = "http://files.test";
+    // SPEC v1.1.1 D18/D19: URL absoluta baixa da própria URL; destino = mediaRoot (cwd/media) sem host.
     const urls = [
       `${H}/lib/000-pre-existente.mp3`,
       `${H}/lib/doc.txt`,
@@ -756,17 +760,11 @@ describe("executeSyncRun", () => {
     ];
     for (const u of urls) ins.run(u, u, u);
     db.close();
-    const existing = join(
-      env.SYNC_DATA_DIR,
-      "media",
-      "files.test",
-      "lib",
-      "000-pre-existente.mp3",
-    );
-    mkdirSync(join(env.SYNC_DATA_DIR, "media", "files.test", "lib"), {
-      recursive: true,
-    });
+    const mediaRoot = join(process.cwd(), "media");
+    const existing = join(mediaRoot, "lib", "000-pre-existente.mp3");
+    mkdirSync(join(mediaRoot, "lib"), { recursive: true });
     writeFileSync(existing, "ja existe");
+    process.env.SYNC_MEDIA_CAP = "200";
 
     const fetchMock = vi.fn(async (u: string) => {
       if (u.endsWith("/lib/404.mp3")) return new Response("n", { status: 404 });
@@ -778,26 +776,19 @@ describe("executeSyncRun", () => {
     const r = await svc.executeSyncRun(runId, fixtureFetcher(entries));
     expect(r.status).toBe("completed");
     const res = r.result as Record<string, number | boolean>;
-    expect(res.media_skip).toBe(1);
-    expect(res.media_fail).toBe(2);
-    expect(res.media_downloaded).toBe(198);
-    expect(res.media_ok).toBe(false);
-    // cap: 200 tentativas (não conta o skip nem o .txt), o resto fica p/ o próximo run
+    // SPEC D19: ORDER BY id_file DESC — os 210 "ok*" (ids maiores) consomem o cap de 200
+    // antes de chegar ao pré-existente (id mais antigo) e ao 404/rede; o resto fica p/ o próximo run.
+    expect(res.media_skip).toBe(0);
+    expect(res.media_fail).toBe(0);
+    expect(res.media_downloaded).toBe(200);
+    expect(res.media_ok).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(200);
-    expect(fetchMock.mock.calls[0][0]).toMatch(
-      /^http:\/\/upstream\.test\/lib\//,
-    );
-    expect(
-      existsSync(
-        join(env.SYNC_DATA_DIR, "media", "files.test", "lib", "ok0.mp3"),
-      ),
-    ).toBe(true);
-    expect(
-      existsSync(
-        join(env.SYNC_DATA_DIR, "media", "files.test", "lib", "ok0.mp3.tmp"),
-      ),
-    ).toBe(false);
-    expect(svc.getSyncStatus().current?.phase).toBe("media");
+    expect(fetchMock.mock.calls[0][0]).toMatch(/^http:\/\/files\.test\/lib\//);
+    expect(existsSync(join(mediaRoot, "lib", "ok209.mp3"))).toBe(true);
+    expect(existsSync(join(mediaRoot, "lib", "ok209.mp3.tmp"))).toBe(false);
+    expect(existsSync(join(mediaRoot, "lib", "ok0.mp3"))).toBe(false);
+    // cap atingido sem falha ⇒ media_ok true e fase nula (tudo que foi tentado baixou)
+    expect(svc.getSyncStatus().current?.phase).toBeUndefined();
   });
 
   it("cold run cujo DB aponta p/ caminho ainda inexistente pula o snapshot", async () => {
@@ -847,9 +838,7 @@ describe("executeSyncRun", () => {
       media_ok: true,
     });
     expect(svc.getSyncStatus().current?.phase).toBeUndefined();
-    expect(
-      existsSync(join(env.SYNC_DATA_DIR, "media", "files.test", "m1.mp3")),
-    ).toBe(true);
+    expect(existsSync(join(process.cwd(), "media", "m1.mp3"))).toBe(true);
   });
 
   it("DB em :memory: pula snapshot e a mídia (DB readonly indisponível) não falha o run", async () => {
