@@ -167,7 +167,13 @@
         ]
       }
     },
-    "parameters": {}
+    "parameters": {},
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
   },
   "paths": {
     "/v1/health": {
@@ -2092,6 +2098,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Envelope de sincronização",
@@ -2180,6 +2191,11 @@
             "description": "Produto LouvorJA; padrão: piano.",
             "name": "X-Tenant",
             "in": "header"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -8281,6 +8297,11 @@
             "in": "header"
           }
         ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
           "202": {
             "description": "Run iniciado",
@@ -8346,6 +8367,11 @@
             "description": "Produto LouvorJA; padrão: piano.",
             "name": "X-Tenant",
             "in": "header"
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {
