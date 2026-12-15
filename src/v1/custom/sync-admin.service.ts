@@ -28,6 +28,8 @@ import {
 import { basename, dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { runMigrations as runMigrationsOn } from "../../db/connection.js";
+import { getMediaDir } from "../../lib/mediaDir.js";
+import { mirrorablePath } from "../../lib/mirrorGuard.js";
 import { fetchUpstream } from "../../lib/upstream.js";
 
 function upstreamApi(): string {
@@ -44,8 +46,28 @@ const STATE_FILE = () =>
   process.env.SYNC_STATE_FILE ?? "./backups/.state_catalog.json";
 const SNAPSHOTS_DIR = "./backups/snapshots";
 const MAX_SNAPSHOTS = 4;
-/** ponytail: cap de arquivos de mídia por run; subir p/ infinito quando houver orçamento de banda monitorado */
-const MEDIA_CAP = 200;
+/** D20: cap finito de tentativas de mídia por run (default 2000; env SYNC_MEDIA_CAP). Nunca infinito. */
+const MEDIA_CAP_DEFAULT = 2000;
+let mediaCapWarned = false;
+function mediaCap(): number {
+  const raw = process.env.SYNC_MEDIA_CAP;
+  if (raw === undefined || raw === "") return MEDIA_CAP_DEFAULT;
+  const n = Number(raw);
+  if (Number.isInteger(n) && n >= 1) return n;
+  if (!mediaCapWarned) {
+    mediaCapWarned = true;
+    console.warn(
+      `[sync] SYNC_MEDIA_CAP invalido (${raw}) — usando ${MEDIA_CAP_DEFAULT}`,
+    );
+  }
+  return MEDIA_CAP_DEFAULT;
+}
+/** D18: host de files (mídia não vive mais em UPSTREAM_API) */
+const UPSTREAM_FILES_DEFAULT = "https://files.louvorja.com.br";
+const MIRROR_FETCH_TIMEOUT_MS = (): number =>
+  Number(process.env.MIRROR_FETCH_TIMEOUT_MS ?? "10000");
+const upstreamFiles = (): string =>
+  (process.env.UPSTREAM_FILES ?? UPSTREAM_FILES_DEFAULT).replace(/\/$/, "");
 
 // ============================================
 // Lock em memória (a tabela é fonte da verdade; a flag evita insert duplo)
@@ -323,6 +345,7 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
   const inserted = {
     categories: 0,
     albums: 0,
+    albums_image_linked: 0,
     musics: 0,
     albums_musics: 0,
     categories_albums: 0,
@@ -331,6 +354,10 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
   };
   try {
     db.exec("BEGIN");
+    // D17 (SPEC sync-fixes v1.1.1): NULL-fill — só preenche id_file_image NULL (ADR-11)
+    const linkAlbumImage = db.prepare(
+      "UPDATE albums SET id_file_image=(SELECT id_file FROM files WHERE url=?) WHERE id_album=? AND id_file_image IS NULL AND (SELECT id_file FROM files WHERE url=?) IS NOT NULL",
+    );
     const insertCat = db.prepare(
       `INSERT OR IGNORE INTO categories (id_category, name, slug, "order", type, id_language) VALUES (?,?,?,?,'collection',?)`,
     );
@@ -374,6 +401,14 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
           alb.color ?? "#000000",
           "pt",
         ).changes;
+        // D17: NULL-fill da capa do álbum (fonte 1: pt_categories) — ADR-11: nunca sobrescreve
+        if (alb.url_image) {
+          inserted.albums_image_linked += linkAlbumImage.run(
+            alb.url_image,
+            alb.id_album,
+            alb.url_image,
+          ).changes;
+        }
         inserted.categories_albums += insertCatAlbum.run(
           cat.id_category,
           alb.id_album,
@@ -414,11 +449,11 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
       for (const alb of (m.albums ?? []) as any[]) {
         const id = typeof alb === "number" ? alb : alb.id_album;
         if (!id) continue;
-        ensureAlbum.run(
+        inserted.albums += ensureAlbum.run(
           id,
           typeof alb === "number" ? `Album ${id}` : (alb.name ?? `Album ${id}`),
           "pt",
-        );
+        ).changes;
         inserted.albums_musics += insertAlbumMusic.run(
           id,
           m.id_music,
@@ -531,10 +566,35 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
     for (const k of albumKeys) {
       const d = load(k);
       const idAlbum = Number(k.replace(/^album_|\.json$/g, ""));
+      // D17 fonte 2: capa do detail album_{id}.json (fill-missing); álbum garantido antes do link
+      inserted.albums += ensureAlbumDetail.run(
+        idAlbum,
+        d.name ?? `Album ${idAlbum}`,
+      ).changes;
+      if (d.url_image) {
+        // o file da capa precisa existir antes do link (mesmo insert da fonte 1)
+        const { dir, file_name } = parseFilePath(d.url_image);
+        inserted.files += insertFile.run(
+          file_name,
+          d.url_image,
+          "image",
+          d.url_image,
+          dir,
+          file_name,
+        ).changes;
+        inserted.albums_image_linked += linkAlbumImage.run(
+          d.url_image,
+          idAlbum,
+          d.url_image,
+        ).changes;
+      }
       for (const m of (d.musics ?? []) as any[]) {
         // trap 4: detail album é upsert do pivot, não UPDATE cru — cria o
         // vínculo se o par (album, música) não veio no pt_musics.json
-        ensureAlbumDetail.run(idAlbum, d.name ?? `Album ${idAlbum}`);
+        inserted.albums += ensureAlbumDetail.run(
+          idAlbum,
+          d.name ?? `Album ${idAlbum}`,
+        ).changes;
         inserted.albums_musics += insertAlbumMusic.run(
           idAlbum,
           m.id_music,
@@ -566,7 +626,6 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
 // ============================================
 // Fase de mídia (D4: não-bloqueante, guards SEC-143)
 // ============================================
-const MEDIA_EXT_ALLOW = /\.(mp3|ogg|wav|m4a|jpg|jpeg|png|webp)$/i;
 
 export type MediaResult = {
   media_checked: number;
@@ -584,33 +643,39 @@ async function mirrorMedia(mediaDir: string): Promise<MediaResult> {
     media_fail: 0,
     media_ok: true,
   };
+  const cap = mediaCap();
   let db: Database.Database | null = null;
   try {
     db = new Database(DB_PATH(), { readonly: true });
+    // D19: novos primeiro (id_file DESC) — o single recém-publicado entra no run que o traz
     const urls = (
       db
-        .prepare("SELECT DISTINCT url FROM files WHERE url IS NOT NULL")
+        .prepare(
+          "SELECT url FROM files WHERE url IS NOT NULL GROUP BY url ORDER BY MAX(id_file) DESC",
+        )
         .all() as { url: string }[]
     ).map((r) => r.url);
     mkdirSync(mediaDir, { recursive: true });
     let processed = 0;
     for (const url of urls) {
-      if (processed >= MEDIA_CAP) break;
-      if (!MEDIA_EXT_ALLOW.test(url)) continue;
+      if (processed >= cap) break;
+      // D19: allowlist única com o /file (mirrorablePath)
+      const rel = urlPath(url);
+      if (!mirrorablePath(rel)) continue;
       res.media_checked++;
-      const dest = join(
-        mediaDir,
-        url.replace(/^https?:\/\//, "").replace(/^\//, ""),
-      );
+      const dest = join(mediaDir, rel);
       if (existsSync(dest)) {
         res.media_skip++;
         continue;
       }
       processed++;
       try {
-        const u = new URL(url);
-        const rsp = await fetch(`${upstreamApi()}${u.pathname}`, {
-          signal: AbortSignal.timeout(10_000),
+        // D18: URL absoluta → própria URL; relativa → UPSTREAM_FILES
+        const target = /^https?:\/\//i.test(url)
+          ? url
+          : `${upstreamFiles()}/${rel}`;
+        const rsp = await fetch(target, {
+          signal: AbortSignal.timeout(MIRROR_FETCH_TIMEOUT_MS()),
         });
         if (!rsp.ok) throw new Error(`status ${rsp.status}`);
         const buf = Buffer.from(await rsp.arrayBuffer());
@@ -632,6 +697,13 @@ async function mirrorMedia(mediaDir: string): Promise<MediaResult> {
   }
   res.media_ok = res.media_fail === 0;
   return res;
+}
+
+/** pathname sem host e sem barras iniciais — layout idêntico ao que o /file grava */
+function urlPath(url: string): string {
+  if (/^https?:\/\//i.test(url))
+    return new URL(url).pathname.replace(/^\/+/, "");
+  return url.replace(/^\/+/, "");
 }
 
 // ============================================
@@ -763,7 +835,7 @@ export async function executeSyncRun(
     const appliedDigest = readAppliedDigest();
     if (appliedDigest === digest) {
       writeState(digest, false);
-      const media = await mirrorMedia(join(DATA_DIR(), "media"));
+      const media = await mirrorMedia(getMediaDir());
       finish(
         "completed",
         { requests, applied, ...media },
@@ -813,7 +885,7 @@ export async function executeSyncRun(
     const upsert = applyCatalogUpsert(byName);
     writeState(digest, true);
     // fase mídia
-    const media = await mirrorMedia(join(DATA_DIR(), "media"));
+    const media = await mirrorMedia(getMediaDir());
     finish(
       "completed",
       { requests, applied, inserted: upsert.inserted, ...media },
