@@ -22,12 +22,7 @@ export const HISTORY_WINDOW_DAYS = 90;
 export const HISTORY_PURGE_DAYS = 100;
 
 export type RankingDim =
-  | "church"
-  | "district"
-  | "city"
-  | "region"
-  | "country"
-  | "os";
+  "church" | "district" | "city" | "region" | "country" | "os";
 
 export const RANKING_DIMS: readonly RankingDim[] = [
   "church",

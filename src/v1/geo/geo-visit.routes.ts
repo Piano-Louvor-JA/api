@@ -242,6 +242,7 @@ const statsRoute = createRoute({
   tags: ["geo"],
   description:
     "Agregado de audiência por país (30d default). Gate ADMIN_EMAILS fail-closed.",
+  security: [{ bearerAuth: [] }],
   request: {
     query: z.object({
       days: z.string().optional(),

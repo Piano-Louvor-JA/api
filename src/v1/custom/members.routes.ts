@@ -117,6 +117,7 @@ const adminListRoute = createRoute({
   method: "get",
   path: "/admin/members",
   tags: ["custom"],
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     query: z.object({
@@ -169,6 +170,7 @@ const adminCreateRoute = createRoute({
   method: "post",
   path: "/admin/members",
   tags: ["custom"],
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     body: {
@@ -232,6 +234,7 @@ const adminPatchRoute = createRoute({
   method: "patch",
   path: "/admin/members/:memberId",
   tags: ["custom"],
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     params: z.object({ memberId: z.string().min(1) }),

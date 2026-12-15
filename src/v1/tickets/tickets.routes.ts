@@ -283,6 +283,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/portal/tickets",
     summary: "Lista tickets do tenant da identidade",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
@@ -310,6 +311,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/portal/tickets",
     summary: "Cria ticket no tenant da identidade (tenant nunca vem do client)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       body: { content: { "application/json": { schema: CreateTicketSchema } } },
     },
@@ -365,6 +367,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/portal/tickets/{id}",
     summary: "Detalhe do ticket (isolamento: outro tenant = 404)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
     },
@@ -391,6 +394,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/portal/tickets/{id}/messages",
     summary: "Histórico de mensagens do ticket",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
     },
@@ -427,6 +431,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/portal/tickets/{id}/messages",
     summary: "Responde ticket (mensagem imutável atribuída)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
       body: {
@@ -478,6 +483,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/admin/triage",
     summary: "Fila de triage_requests (admin)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
@@ -507,6 +513,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/admin/triage/{id}",
     summary: "Detalhe da solicitação de triage, incluindo diagnóstico (admin)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: { params: z.object({ id: z.string() }) },
     responses: {
       200: {
@@ -540,6 +547,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/admin/triage/{id}/convert",
     summary: "Converte solicitação em ticket do tenant (auditoria obrigatória)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
       body: {
@@ -636,6 +644,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     summary:
       "Sugestão IA fail-closed (R1 FAQ global; sempre requer revisão humana)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       body: { content: { "application/json": { schema: SuggestSchema } } },
     },
@@ -672,6 +681,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/portal/tickets/{id}/status",
     summary: "Transição de status com reopen (audit)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
       body: {
@@ -740,6 +750,7 @@ export function buildTicketsRoutes(): OpenAPIHono<TicketsEnv> {
     path: "/escalation/run",
     summary: "Dispara job de escalada P1 SLA (admin; cron externo)",
     tags: ["tickets"],
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {

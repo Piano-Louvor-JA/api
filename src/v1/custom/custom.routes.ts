@@ -430,6 +430,7 @@ const updateCollectionRoute = createRoute({
   tags: ["custom"],
   description: "Atualiza uma coletânea customizada",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().openapi({ description: "ID da coletânea", example: "1" }),
@@ -538,6 +539,7 @@ const deleteCollectionRoute = createRoute({
   tags: ["custom"],
   description: "Remove uma coletânea customizada (cascade em músicas)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().openapi({ description: "ID da coletânea", example: "1" }),
@@ -1139,6 +1141,7 @@ const updateMusicRoute = createRoute({
   tags: ["custom"],
   description: "Atualiza uma música customizada",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().openapi({ description: "ID da música", example: "1" }),
@@ -1268,6 +1271,7 @@ const deleteMusicRoute = createRoute({
   tags: ["custom"],
   description: "Remove uma música customizada (cascade em estrofes)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().openapi({ description: "ID da música", example: "1" }),
@@ -1705,6 +1709,7 @@ const uploadCustomFileRoute = createRoute({
   description:
     "Upload de arquivo de mídia custom (áudio ou imagem) para uso em músicas/coletâneas",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
@@ -2163,6 +2168,7 @@ const deleteMeRoute = createRoute({
   description:
     "Exclui a conta do usuário autenticado. Contas com senha confirmam a senha atual. Coletâneas privadas são apagadas; as públicas ficam na comunidade sem autor.",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: { "application/json": { schema: DeleteAccountSchema } },
@@ -2414,6 +2420,7 @@ const recordUseRoute = createRoute({
   description:
     "Registra uso de coletânea pública (1x por usuário×coletânea; credita +5 ao dono)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({ id: z.string() }),
   },
@@ -2516,6 +2523,7 @@ const myPositionRoute = createRoute({
   tags: ["custom"],
   description: "Posição do usuário autenticado no ranking (week|all)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     query: z.object({
       window: z.enum(["week", "all"]).optional().default("all"),
@@ -2564,6 +2572,7 @@ const weeklyTasksRoute = createRoute({
   description:
     "Tarefas semanais do usuário autenticado (3 rotativas, reset domingo 00:00 UTC-3)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -2610,6 +2619,7 @@ const completeTaskRoute = createRoute({
   description:
     "Marca tarefa semanal como concluída (idempotente; +15 na 1a vez da semana)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({ taskId: z.string() }),
   },
@@ -2669,6 +2679,7 @@ const reportCollectionRoute = createRoute({
   description:
     "Reporta coletânea (esconde do catálogo público até revisão da curadoria)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({ id: z.string() }),
     body: {
@@ -2759,6 +2770,7 @@ const blockAuthorRoute = createRoute({
   description:
     "Bloqueia o autor da coletânea: as coletâneas dele somem da Comunidade para quem bloqueou",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: { params: z.object({ id: z.string() }) },
   responses: {
     200: {
@@ -2815,6 +2827,7 @@ const listBlocksRoute = createRoute({
   tags: ["custom"],
   description: "Lista os autores que o usuário bloqueou",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -2852,6 +2865,7 @@ const unblockRoute = createRoute({
   tags: ["custom"],
   description: "Desbloqueia um autor",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: { params: z.object({ id: z.string() }) },
   responses: {
     204: { description: "Desbloqueado" },
@@ -2880,6 +2894,7 @@ const promoteRoute = createRoute({
   description:
     "Promove faixa custom ao acervo oficial (curador; +50 pts, badge Autor Oficial, crédito permanente)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
@@ -2964,6 +2979,7 @@ const notificationsRoute = createRoute({
   tags: ["custom"],
   description: "Notificações não lidas do usuário autenticado",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -3004,6 +3020,7 @@ const markReadRoute = createRoute({
   tags: ["custom"],
   description: "Marca todas as notificações do usuário como lidas",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -3094,6 +3111,7 @@ const editsPublishRoute = createRoute({
   description:
     "Publica correção de letra/timing sobre música oficial (fila do concilio)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
@@ -3155,6 +3173,7 @@ const editsQueueRoute = createRoute({
   tags: ["custom"],
   description: "Fila do concilio (GM role obrigatório)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     query: z.object({
       status: z.enum(["published", "approved", "rejected"]).optional(),
@@ -3239,6 +3258,7 @@ const editsMineRoute = createRoute({
   tags: ["custom"],
   description: "Edits do autor autenticado",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -3295,6 +3315,7 @@ const editsDecideRoute = createRoute({
   description:
     "Decisão do concilio: approve/reject (reject exige reason público)",
   middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.object({ id: z.string() }),
     body: {
