@@ -561,6 +561,7 @@ export function registerAdminRoutes(
     description:
       "Admin: dispara sync manual do catálogo (202 assíncrono; 409 se já houver run ativo)",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       202: {
         content: {
@@ -622,6 +623,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: status do último run de sync + histórico",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
