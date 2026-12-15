@@ -318,8 +318,20 @@ describe("D18/D19 mirrorMedia origem/destino/allowlist/ordem", () => {
 
     // ogg nunca é espelhada (allowlist mirrorablePath) — fixture ogg fora do catálogo
     process.env.SYNC_MEDIA_CAP = "abc";
-    const cur2 = await runOnce(svc); // não pode crashar
-    expect(cur2.status).toBe("completed");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const cur2 = await runOnce(svc); // não pode crashar
+      expect(cur2.status).toBe("completed");
+      // cap ainda inválido: segue no default e não repete o aviso
+      const cur3 = await runOnce(svc);
+      expect(cur3.status).toBe("completed");
+      const capWarnings = warn.mock.calls.filter((c) =>
+        String(c[0]).includes("SYNC_MEDIA_CAP invalido"),
+      );
+      expect(capWarnings).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("T9: ORDER DESC — com cap 2, espelha os 2 de id_file maior", async () => {
