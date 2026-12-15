@@ -230,6 +230,7 @@ const timeseriesRoute = createRoute({
   tags: ["geo"],
   description:
     "Séries temporais do dashboard (visitas/downloads/assinantes) por período. Gate ADMIN_EMAILS fail-closed.",
+  security: [{ bearerAuth: [] }],
   request: {
     query: z.object({
       period: z.enum(["7d", "30d", "12m"]).optional(),

@@ -116,6 +116,7 @@ const syncRoute = createRoute({
     },
   },
   middleware: [requireSyncAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -154,6 +155,7 @@ const catalogManifestRoute = createRoute({
     "para diff incremental — RF-011 §5.5. Sempre autenticado.",
   request: tenantRequest,
   middleware: [requireSyncAuth] as const,
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {

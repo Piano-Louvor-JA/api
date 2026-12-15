@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Pre-commit: formatacao + lint nos arquivos alterados (rapido, <3s)
-npx lint-staged
+./node_modules/.bin/lint-staged
 
 # gitleaks: bloqueia commit de secrets (Onda 0.2)
 if ! command -v gitleaks >/dev/null 2>&1; then

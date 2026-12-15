@@ -132,6 +132,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: lista TODOS os eventos sazonais (inclusive inativos)",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
@@ -162,6 +163,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: cria evento sazonal",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     request: {
       body: {
         content: { "application/json": { schema: SeasonalEventInputSchema } },
@@ -214,6 +216,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: atualiza evento sazonal",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
       body: {
@@ -273,6 +276,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: desativa evento sazonal (soft; histórico preservado)",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.string() }),
     },
@@ -310,6 +314,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: pool ativo de tasks semanais",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
@@ -336,6 +341,7 @@ export function registerAdminRoutes(
     description:
       "Admin: substitui o pool de tasks semanais (desativa antigas, insere novas)",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     request: {
       body: {
         content: { "application/json": { schema: WeeklyTaskPoolSchema } },
@@ -392,6 +398,7 @@ export function registerAdminRoutes(
     description:
       "Admin: lista TODAS as coletâneas (públicas + privadas de qualquer dono) com owner_name",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
@@ -475,6 +482,7 @@ export function registerAdminRoutes(
     description:
       "Admin: lista TODAS as músicas custom (incl. de coletâneas privadas) com dono e coleção",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {
@@ -561,6 +569,7 @@ export function registerAdminRoutes(
     description:
       "Admin: dispara sync manual do catálogo (202 assíncrono; 409 se já houver run ativo)",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       202: {
         content: {
@@ -622,6 +631,7 @@ export function registerAdminRoutes(
     tags: ["custom"],
     description: "Admin: status do último run de sync + histórico",
     middleware: [adminAuth] as const,
+    security: [{ bearerAuth: [] }],
     responses: {
       200: {
         content: {

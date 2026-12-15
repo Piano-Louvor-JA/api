@@ -3,5 +3,5 @@
 echo "==> Typecheck..."
 npx tsc -p tsconfig.test.json --noEmit || { echo "TYPECHECK FALHOU"; exit 1; }
 echo "==> Testes..."
-npx vitest run || { echo "TESTES FALHARAM"; exit 1; }
+./node_modules/.bin/vitest run || { echo "TESTES FALHARAM"; exit 1; }
 echo "==> Pre-push OK"

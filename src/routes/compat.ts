@@ -37,6 +37,7 @@ import {
   validatorHeaders,
 } from "../lib/fileValidators.js";
 import { importMusicById, ON_MISS_ENABLED } from "../lib/importMusicOnMiss.js";
+import { getMediaDir } from "../lib/mediaDir.js";
 import {
   escapesMediaDir,
   mirrorablePath,
@@ -803,7 +804,7 @@ import { createWriteStream } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-const MEDIA_DIR = join(process.cwd(), "media");
+const MEDIA_DIR = getMediaDir();
 const MIRROR_ENABLED = process.env.MEDIA_MIRROR !== "off";
 /**
  * Timeout por host no mirror on-demand (RED TEAM 2026-09-30): fetch sem
