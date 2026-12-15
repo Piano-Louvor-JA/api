@@ -301,12 +301,7 @@ export function createApp() {
   // sem entregar o mapa das rotas de negocio para enumeracao/IDOR.
   if (process.env.NODE_ENV !== "production") {
     // Registrar especificacao OpenAPI
-    // PG-054 HIGH (t_13c917c5): rotas de sync/admin-sync exigem bearer em runtime
-    // (requireSyncAuth/adminAuth → 401); declarar o scheme para o contrato refletir.
-    app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
-      type: "http",
-      scheme: "bearer",
-    });
+    // (scheme bearerAuth registrado no topo de createApp — PG-054)
     app.doc("/openapi.json", {
       openapi: "3.0.0",
       info: {
