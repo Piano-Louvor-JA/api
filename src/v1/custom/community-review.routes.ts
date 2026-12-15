@@ -72,6 +72,7 @@ const reviewRoute = createRoute({
   tags: ["custom"],
   description:
     "Aprova/rejeita cadastro da comunidade na sheet real (linha física ≥2). Gate COMMUNITY_REVIEWER_EMAILS fail-closed.",
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     body: { content: { "application/json": { schema: reviewSchema } } },

@@ -90,6 +90,7 @@ const listRoute = createRoute({
   tags: ["institutions"],
   description:
     "Lista instituições (paginado, filtros type/parent/country/status/q). Gate ADMIN_EMAILS fail-closed.",
+  security: [{ bearerAuth: [] }],
   request: {
     query: z.strictObject({
       type: z.string().optional(),
@@ -127,6 +128,7 @@ const listTypesRoute = createRoute({
   tags: ["institutions"],
   description:
     "Catálogo de tipos + vínculos pai→filho ativos (hierarquia em DADO).",
+  security: [{ bearerAuth: [] }],
   responses: {
     200: {
       content: {
@@ -164,6 +166,7 @@ const createTypeRoute = createRoute({
   path: "/types",
   tags: ["institutions"],
   description: "Cria tipo de instituição (DADO — slug imutável).",
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
@@ -204,6 +207,7 @@ const patchTypeRoute = createRoute({
   path: "/types/:id",
   tags: ["institutions"],
   description: "Altera label/ativo do tipo (slug é imutável).",
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.strictObject({ id: z.string().regex(TYPE_SLUG_RE) }),
     body: {
@@ -244,6 +248,7 @@ const createLinkRoute = createRoute({
   tags: ["institutions"],
   description:
     "Cria vínculo pai→filho permitido (exceções/vínculos diretos = DADO).",
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
@@ -286,6 +291,7 @@ const createInstitutionRoute = createRoute({
   tags: ["institutions"],
   description:
     "Cria instituição. public_id gerado server-side (128 bits, imutável).",
+  security: [{ bearerAuth: [] }],
   request: {
     body: {
       content: {
@@ -320,6 +326,7 @@ const detailRoute = createRoute({
   path: "/{publicId}",
   tags: ["institutions"],
   description: "Detalhe + ascendência (em public_ids) até a raiz.",
+  security: [{ bearerAuth: [] }],
   request: { params: z.strictObject({ publicId: PublicIdParam }) },
   responses: {
     200: {
@@ -351,6 +358,7 @@ const treeRoute = createRoute({
   path: "/{publicId}/tree",
   tags: ["institutions"],
   description: "Subárvore por prefixo de path (depth default 1, máx 10).",
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.strictObject({ publicId: PublicIdParam }),
     query: z.strictObject({
@@ -381,6 +389,7 @@ const historyRoute = createRoute({
   path: "/{publicId}/history",
   tags: ["institutions"],
   description: "Histórico append-only de mudanças (paginado).",
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.strictObject({ publicId: PublicIdParam }),
     query: z.strictObject({ page: pageNum }),
@@ -421,6 +430,7 @@ const patchRoute = createRoute({
   tags: ["institutions"],
   description:
     "Edição limitada: name/country_code/status. public_id/type_id/path/id_institution no body ⇒ 400 (imutáveis).",
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.strictObject({ publicId: PublicIdParam }),
     body: {
@@ -461,6 +471,7 @@ const moveRoute = createRoute({
   tags: ["institutions"],
   description:
     "Re-vinculação explícita: valida par de tipos, anti-ciclo, max_depth; recalcula path do nó + descendentes em transação única.",
+  security: [{ bearerAuth: [] }],
   request: {
     params: z.strictObject({ publicId: PublicIdParam }),
     body: {

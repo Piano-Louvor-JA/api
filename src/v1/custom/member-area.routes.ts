@@ -230,6 +230,7 @@ const getMeRoute = createRoute({
   description:
     "Perfil completo do membro autenticado (inclui status e review_note)",
   middleware: [requireMemberAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: { headers: z.object({ "X-Tenant": tenantHeader }) },
   responses: {
     200: {
@@ -249,6 +250,7 @@ const patchMeRoute = createRoute({
   description:
     "Edita o próprio perfil (name/bio/github/instagram). Em status=revisao, salvar volta a pendente e limpa review_note.",
   middleware: [requireMemberAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     body: {
@@ -274,6 +276,7 @@ const avatarRoute = createRoute({
   description:
     "Upload de avatar (jpg/png/webp, ≤2MB). Grava em media/custom e atualiza avatar_url.",
   middleware: [requireMemberAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     body: {
@@ -306,6 +309,7 @@ const inviteRoute = createRoute({
   tags: ["custom"],
   description:
     "GM: envia 'defina sua senha' a aprovados sem conta/convite. Idempotente (invite_sent_at).",
+  security: [{ bearerAuth: [] }],
   request: {
     headers: z.object({ "X-Tenant": tenantHeader }),
     body: {

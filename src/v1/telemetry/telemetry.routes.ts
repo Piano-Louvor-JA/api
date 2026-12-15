@@ -106,6 +106,7 @@ const onlineRoute = createRoute({
   tags: ["telemetry"],
   description:
     "Dispositivos online (último sinal há até 11 min). Gate ADMIN_EMAILS fail-closed.",
+  security: [{ bearerAuth: [] }],
   request: {
     query: z.object({
       platform: z.string().optional(),
@@ -196,6 +197,7 @@ const historyRoute = createRoute({
   tags: ["telemetry"],
   description:
     "Resumo do histórico de presença (até 90 dias). Gate ADMIN_EMAILS.",
+  security: [{ bearerAuth: [] }],
   request: { query: periodQuery },
   responses: {
     200: {
@@ -229,6 +231,7 @@ const rankingsRoute = createRoute({
   tags: ["telemetry"],
   description:
     "Ranking de dispositivos no período (igreja, distrito, cidade, UF, país, SO).",
+  security: [{ bearerAuth: [] }],
   request: {
     query: periodQuery.extend({
       by: z.enum(["church", "district", "city", "region", "country", "os"]),
@@ -267,6 +270,7 @@ const mapRoute = createRoute({
   tags: ["telemetry"],
   description:
     "Pontos do mapa (país): verde=online agora, cinza=viu no período e offline.",
+  security: [{ bearerAuth: [] }],
   request: {
     query: periodQuery.extend({
       country: z.string().trim().min(2).max(2).optional(),
