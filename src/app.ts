@@ -53,6 +53,11 @@ import { zodErrorHook } from "./lib/zodErrorHook.js";
 
 export function createApp() {
   const app = new OpenAPIHono({ defaultHook: zodErrorHook });
+  // Esquema de auth referenciado por `security` nas rotas protegidas (PG-054 / gap sistêmico).
+  app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
+    type: "http",
+    scheme: "bearer",
+  });
 
   // Onda 3 RF-02: span raiz + x-trace-id + log JSON correlacionado por request.
   // Primeiro de todos (outermost) para cobrir CORS, rate-limit e rotas.
