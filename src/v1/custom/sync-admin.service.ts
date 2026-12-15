@@ -449,11 +449,11 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
       for (const alb of (m.albums ?? []) as any[]) {
         const id = typeof alb === "number" ? alb : alb.id_album;
         if (!id) continue;
-        ensureAlbum.run(
+        inserted.albums += ensureAlbum.run(
           id,
           typeof alb === "number" ? `Album ${id}` : (alb.name ?? `Album ${id}`),
           "pt",
-        );
+        ).changes;
         inserted.albums_musics += insertAlbumMusic.run(
           id,
           m.id_music,
@@ -567,7 +567,10 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
       const d = load(k);
       const idAlbum = Number(k.replace(/^album_|\.json$/g, ""));
       // D17 fonte 2: capa do detail album_{id}.json (fill-missing); álbum garantido antes do link
-      ensureAlbumDetail.run(idAlbum, d.name ?? `Album ${idAlbum}`);
+      inserted.albums += ensureAlbumDetail.run(
+        idAlbum,
+        d.name ?? `Album ${idAlbum}`,
+      ).changes;
       if (d.url_image) {
         // o file da capa precisa existir antes do link (mesmo insert da fonte 1)
         const { dir, file_name } = parseFilePath(d.url_image);
@@ -588,7 +591,10 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
       for (const m of (d.musics ?? []) as any[]) {
         // trap 4: detail album é upsert do pivot, não UPDATE cru — cria o
         // vínculo se o par (album, música) não veio no pt_musics.json
-        ensureAlbumDetail.run(idAlbum, d.name ?? `Album ${idAlbum}`);
+        inserted.albums += ensureAlbumDetail.run(
+          idAlbum,
+          d.name ?? `Album ${idAlbum}`,
+        ).changes;
         inserted.albums_musics += insertAlbumMusic.run(
           idAlbum,
           m.id_music,
