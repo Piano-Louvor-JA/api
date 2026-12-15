@@ -356,3 +356,90 @@ describe("D18/D19 mirrorMedia origem/destino/allowlist/ordem", () => {
     ).toBe(false);
   });
 });
+
+describe("SPEC v1.1.1 complemento (T2/T4/AC-F9)", () => {
+  it("T2: capa vinculada pela fonte album_{id}.json quando pt_categories não traz url_image", async () => {
+    const svc = await import("../../src/v1/custom/sync-admin.service.js");
+    const cat = [
+      {
+        id_category: 1,
+        name: "Cat1",
+        slug: "cat1",
+        order: 0,
+        albums: [{ id_album: 1, name: "Alb1", color: "#000", order: 0 }],
+      },
+    ];
+    entries.set("pt_categories.json", j(cat));
+    entries.set(
+      "album_1.json",
+      j({
+        id_album: 1,
+        name: "Alb1",
+        url_image: `${baseUrl}/covers/${mediaPrefix}-capa.bmp`,
+        musics: [{ id_music: 1, track: 1 }],
+      }),
+    );
+    zipBytes = makeZip([...entries.entries()]);
+    const cur = await runOnce(svc);
+    expect(cur.status).toBe("completed");
+    const db = new Database(env.DB_PATH!, { readonly: true });
+    const row = db
+      .prepare(
+        "SELECT f.url FROM albums a JOIN files f ON f.id_file = a.id_file_image WHERE a.id_album=1",
+      )
+      .get() as { url: string } | undefined;
+    db.close();
+    expect(row?.url).toBe(`${baseUrl}/covers/${mediaPrefix}-capa.bmp`);
+    expect(cur.result.inserted.albums_image_linked).toBeGreaterThanOrEqual(1);
+  });
+
+  it("T4: 2ª aplicação do mesmo bundle → inserted.* zerados e contagens idênticas", async () => {
+    const svc = await import("../../src/v1/custom/sync-admin.service.js");
+    await runOnce(svc);
+    entries.set("config.json", j({ version_number: 3 }));
+    zipBytes = makeZip([...entries.entries()]);
+    const cur1 = await runOnce(svc);
+    const db = new Database(env.DB_PATH!, { readonly: true });
+    const count = () =>
+      db
+        .prepare(
+          "SELECT (SELECT COUNT(*) FROM albums) a,(SELECT COUNT(*) FROM musics) m,(SELECT COUNT(*) FROM files) f",
+        )
+        .get();
+    const before = count();
+    db.close();
+    entries.set("config.json", j({ version_number: 4 }));
+    zipBytes = makeZip([...entries.entries()]);
+    const cur2 = await runOnce(svc);
+    const db2 = new Database(env.DB_PATH!, { readonly: true });
+    const after = db2
+      .prepare(
+        "SELECT (SELECT COUNT(*) FROM albums) a,(SELECT COUNT(*) FROM musics) m,(SELECT COUNT(*) FROM files) f",
+      )
+      .get();
+    db2.close();
+    expect(cur1.status).toBe("completed");
+    expect(cur2.status).toBe("completed");
+    expect(after).toEqual(before);
+    for (const v of Object.values(cur2.result.inserted)) expect(v).toBe(0);
+  });
+
+  it("AC-F9: .ogg não é espelhada (allowlist mirrorablePath) mesmo sem cap", async () => {
+    const svc = await import("../../src/v1/custom/sync-admin.service.js");
+    const db = new Database(env.DB_PATH!);
+    db.exec("CREATE TABLE IF NOT EXISTS _x(x)");
+    db.close();
+    await runOnce(svc);
+    const d2 = new Database(env.DB_PATH!);
+    const oggUrl = `${baseUrl}/covers/${mediaPrefix}-extra.ogg`;
+    d2.prepare(
+      "INSERT INTO files (name, path, type, url, size, dir, file_name) VALUES ('ogg','ogg','audio',?,0,'/','x.ogg')",
+    ).run(oggUrl);
+    d2.close();
+    const cur = await runOnce(svc);
+    expect(cur.status).toBe("completed");
+    expect(
+      existsSync(join(mediaRootAbs, "covers", `${mediaPrefix}-extra.ogg`)),
+    ).toBe(false);
+  });
+});

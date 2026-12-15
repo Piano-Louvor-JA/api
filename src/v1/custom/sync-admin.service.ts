@@ -569,6 +569,16 @@ export function applyCatalogUpsert(byName: Map<string, Buffer>): {
       // D17 fonte 2: capa do detail album_{id}.json (fill-missing); álbum garantido antes do link
       ensureAlbumDetail.run(idAlbum, d.name ?? `Album ${idAlbum}`);
       if (d.url_image) {
+        // o file da capa precisa existir antes do link (mesmo insert da fonte 1)
+        const { dir, file_name } = parseFilePath(d.url_image);
+        inserted.files += insertFile.run(
+          file_name,
+          d.url_image,
+          "image",
+          d.url_image,
+          dir,
+          file_name,
+        ).changes;
         inserted.albums_image_linked += linkAlbumImage.run(
           d.url_image,
           idAlbum,
