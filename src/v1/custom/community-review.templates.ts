@@ -45,10 +45,7 @@ function shell(titulo: string, corpoHtml: string): string {
 }
 
 export type CommunityReviewTemplate =
-  | "tester_aprovado"
-  | "tester_rejeitado"
-  | "dev_aprovado"
-  | "dev_rejeitado";
+  "tester_aprovado" | "tester_rejeitado" | "dev_aprovado" | "dev_rejeitado";
 
 export function renderCommunityReviewEmail(
   template: CommunityReviewTemplate,
