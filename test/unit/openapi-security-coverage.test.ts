@@ -82,10 +82,13 @@ describe("OpenAPI security coverage (gap sistêmico PG-054)", () => {
     });
   });
 
-  it.each(PROTECTED)("%s %s declara security bearerAuth", async (method, path) => {
-    const spec = await (await createApp().request("/openapi.json")).json();
-    const op = spec.paths[path]?.[method];
-    expect(op, `${method} ${path} ausente no spec`).toBeDefined();
-    expect(op.security).toEqual([{ bearerAuth: [] }]);
-  });
+  it.each(PROTECTED)(
+    "%s %s declara security bearerAuth",
+    async (method, path) => {
+      const spec = await (await createApp().request("/openapi.json")).json();
+      const op = spec.paths[path]?.[method];
+      expect(op, `${method} ${path} ausente no spec`).toBeDefined();
+      expect(op.security).toEqual([{ bearerAuth: [] }]);
+    },
+  );
 });
