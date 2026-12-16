@@ -40,6 +40,7 @@ import { importMusicById, ON_MISS_ENABLED } from "../lib/importMusicOnMiss.js";
 import { getMediaDir } from "../lib/mediaDir.js";
 import {
   escapesMediaDir,
+  localOnlyMediaPath,
   mirrorablePath,
   NegativeCache,
   Semaphore,
@@ -860,7 +861,9 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
   const path = c.req.param("path");
   // RF-06 + SEC-143: bloqueio explícito de path traversal, paths absolutos
   // e allowlist de extensão — mirror só de mídia conhecida do catálogo
-  if (!mirrorablePath(path)) {
+  // Vídeos de módulos (mp4) só do disco local — nunca via mirror.
+  const localOnly = localOnlyMediaPath(path);
+  if (!mirrorablePath(path) && !localOnly) {
     return c.json({ error: "Invalid path" }, 400);
   }
 
@@ -933,7 +936,7 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
 
   // 1. Serve do disco se ja existe no mirror
   if (existsSync(localPath)) {
-    // mirrorablePath já restringiu as extensões à mídia suportada.
+    // mirrorablePath/localOnlyMediaPath já restringiram as extensões.
     const ext = localPath.split(".").pop()!.toLowerCase();
     const mime = (
       {
@@ -943,6 +946,7 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
         jpeg: "image/jpeg",
         png: "image/png",
         webp: "image/webp",
+        mp4: "video/mp4",
       } as Record<string, string>
     )[ext]!;
     const fileStat = await fsStat(localPath);
@@ -987,6 +991,11 @@ compatRoutes.get("/file/:path{.*}", async (c) => {
       "Content-Length": String(fileStat.size),
       "Accept-Ranges": "bytes",
     });
+  }
+
+  // Vídeo de módulo ausente no disco: não existe no upstream.
+  if (localOnly) {
+    return c.json({ error: "Not found" }, 404);
   }
 
   // 2. Mirror on-demand: baixa, salva e serve.
