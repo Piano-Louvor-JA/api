@@ -3097,10 +3097,15 @@ customRoutes.openapi(seasonalEventRoute, (c) => {
 import {
   appliedEdits,
   decideEdit,
-  type EditStatus,
+  decodeCursor,
+  EditError,
   editHistory,
+  getPublicEdit,
   isConcilioMember,
+  listPublicEdits,
+  promoteEdit,
   publishEdit,
+  staleOf,
 } from "./edits.service.js";
 
 // ── Editas da Comunidade (SPEC piano-community-edits v1.0) ──────────────────
@@ -3121,6 +3126,11 @@ const editsPublishRoute = createRoute({
             musicId: z.number().int().positive(),
             lyrics: z.string().max(100_000).optional(),
             timing: z.string().max(100_000).optional(),
+            baseHash: z
+              .string()
+              .regex(/^[0-9a-f]{64}$/)
+              .optional(),
+            merged: z.boolean().optional(),
           }),
         },
       },
@@ -3134,6 +3144,12 @@ const editsPublishRoute = createRoute({
         },
       },
       description: "Publicado na fila",
+    },
+    429: {
+      content: {
+        "application/json": { schema: z.object({ error: z.string() }) },
+      },
+      description: "Limite diário de envios (Retry-After)",
     },
     401: {
       content: {
@@ -3152,19 +3168,201 @@ const editsPublishRoute = createRoute({
 
 customRoutes.openapi(editsPublishRoute, (c) => {
   const user = c.get("user") as { id_user: number };
-  const { clientUuid, musicId, lyrics, timing } = c.req.valid("json");
+  const { clientUuid, musicId, lyrics, timing, baseHash, merged } =
+    c.req.valid("json");
   if (!lyrics && !timing)
     return c.json({ error: "edit must change lyrics or timing" }, 422);
   const db = getDb();
-  const result = publishEdit(db, {
-    clientUuid,
-    musicId,
-    authorId: user.id_user,
-    tenantId: c.get("tenantId"),
-    lyrics: lyrics ?? null,
-    timing: timing ?? null,
-  });
-  return c.json(result, 201);
+  try {
+    const result = publishEdit(db, {
+      clientUuid,
+      musicId,
+      authorId: user.id_user,
+      tenantId: c.get("tenantId"),
+      lyrics: lyrics ?? null,
+      timing: timing ?? null,
+      baseHash: baseHash ?? null,
+      merged,
+    });
+    return c.json(result, 201);
+  } catch (e) {
+    if (e instanceof EditError) {
+      if (e.status === 429)
+        return c.json({ error: e.message }, 429, {
+          "Retry-After": String(e.retryAfterSec ?? 3600),
+        });
+      return c.json({ error: e.message }, 422);
+    }
+    throw e;
+  }
+});
+
+// Rotas públicas do catálogo (declaradas antes de /edits/:id/* para /edits/public não casar :id).
+const editsPublicListRoute = createRoute({
+  method: "get",
+  path: "/edits/public",
+  tags: ["custom"],
+  description:
+    "Correções em avaliação (published): sem auth, sem lyrics/timing completos, só displayName",
+  request: {
+    query: z.object({
+      cursor: z.string().optional(),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
+      musicId: z.coerce.number().int().positive().optional(),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            edits: z.array(
+              z.object({
+                id: z.number(),
+                musicId: z.number(),
+                displayName: z.string(),
+                createdAt: z.string(),
+                changedStanzas: z.number(),
+                stale: z.boolean().nullable(),
+              }),
+            ),
+            nextCursor: z.string().nullable(),
+          }),
+        },
+      },
+      description: "Página",
+    },
+    422: {
+      content: {
+        "application/json": { schema: z.object({ error: z.string() }) },
+      },
+      description: "Cursor inválido",
+    },
+  },
+});
+
+customRoutes.openapi(editsPublicListRoute, (c) => {
+  const { cursor, limit, musicId } = c.req.valid("query");
+  let decoded: { ms: number; id: number } | undefined;
+  if (cursor !== undefined) {
+    const d = decodeCursor(cursor);
+    if (!d) return c.json({ error: "invalid cursor" }, 422);
+    decoded = d;
+  }
+  return c.json(
+    listPublicEdits(getDb(), {
+      tenantId: c.get("tenantId"),
+      limit,
+      cursor: decoded,
+      musicId,
+    }),
+    200,
+  );
+});
+
+const slideSchema = z.object({
+  lyric: z.string(),
+  time: z.number(),
+  timeEnd: z.number().optional(),
+});
+
+const editsPublicDetailRoute = createRoute({
+  method: "get",
+  path: "/edits/{id}/public",
+  tags: ["custom"],
+  description: "Detalhe público de um edit: estrofes oficial × proposta (diff)",
+  request: { params: z.object({ id: z.string() }) },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            id: z.number(),
+            musicId: z.number(),
+            displayName: z.string(),
+            createdAt: z.string(),
+            status: z.string(),
+            reason: z.string().optional(),
+            stale: z.boolean().nullable(),
+            official: z.array(slideSchema),
+            proposed: z.array(slideSchema),
+          }),
+        },
+      },
+      description: "Detalhe",
+    },
+    404: {
+      content: {
+        "application/json": { schema: z.object({ error: z.string() }) },
+      },
+      description: "Inexistente",
+    },
+  },
+});
+
+customRoutes.openapi(editsPublicDetailRoute, (c) => {
+  const id = Number(c.req.valid("param").id);
+  const row = Number.isInteger(id)
+    ? getPublicEdit(getDb(), c.get("tenantId"), id)
+    : null;
+  if (!row) return c.json({ error: "not found" }, 404);
+  return c.json(row, 200);
+});
+
+const editsPromoteRoute = createRoute({
+  method: "post",
+  path: "/edits/{id}/promote",
+  tags: ["custom"],
+  description:
+    "Marca/desmarca edit como promovido ao catálogo (GM). Só flag: não altera o catálogo-base",
+  middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: z.object({ id: z.string() }),
+    body: {
+      content: {
+        "application/json": { schema: z.object({ promoted: z.boolean() }) },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": { schema: z.object({ ok: z.boolean() }) },
+      },
+      description: "Marcado",
+    },
+    401: {
+      content: {
+        "application/json": { schema: z.object({ error: z.string() }) },
+      },
+      description: "Não autenticado",
+    },
+    403: {
+      content: {
+        "application/json": { schema: z.object({ error: z.string() }) },
+      },
+      description: "Sem GM role",
+    },
+    404: {
+      content: {
+        "application/json": { schema: z.object({ error: z.string() }) },
+      },
+      description: "Edit inexistente",
+    },
+  },
+});
+
+customRoutes.openapi(editsPromoteRoute, (c) => {
+  const user = c.get("user") as { id_user: number };
+  const db = getDb();
+  if (!isConcilioMember(db, user.id_user))
+    return c.json({ error: "concilio membership required" }, 403);
+  const id = Number(c.req.valid("param").id);
+  const { promoted } = c.req.valid("json");
+  if (!promoteEdit(db, c.get("tenantId"), id, promoted))
+    return c.json({ error: "not found" }, 404);
+  return c.json({ ok: true }, 200);
 });
 
 const editsQueueRoute = createRoute({
@@ -3193,6 +3391,11 @@ const editsQueueRoute = createRoute({
                 lyrics: z.string().optional(),
                 timing: z.string().optional(),
                 createdAt: z.string(),
+                displayName: z.string(),
+                stale: z.boolean().nullable(),
+                baseHash: z.string().optional(),
+                mergedByConcilio: z.boolean(),
+                promotedToCatalog: z.boolean(),
               }),
             ),
           }),
@@ -3232,12 +3435,19 @@ customRoutes.openapi(editsQueueRoute, (c) => {
     lyrics: string | null;
     timing: string | null;
     createdAt: string;
+    displayName: string | null;
+    baseHash: string | null;
+    merged: number;
+    promoted: number;
   };
   const rows = (
     db
       .prepare(
-        `SELECT e.id, e.music_id AS musicId, e.author_user_id AS authorId, e.status, e.lyrics, e.timing, e.created_at AS createdAt
-       FROM custom_edits e WHERE e.tenant_id = ? AND e.status = ? ORDER BY e.updated_at_ms ASC`,
+        `SELECT e.id, e.music_id AS musicId, e.author_user_id AS authorId, e.status, e.lyrics, e.timing, e.created_at AS createdAt,
+                u.display_name AS displayName, e.base_hash AS baseHash,
+                e.merged_by_concilio AS merged, e.promoted_to_catalog AS promoted
+       FROM custom_edits e LEFT JOIN custom_users u ON u.id_user = e.author_user_id
+       WHERE e.tenant_id = ? AND e.status = ? ORDER BY e.updated_at_ms ASC`,
       )
       .all(c.get("tenantId"), status) as QueueRow[]
   ).map((r) => ({
@@ -3248,6 +3458,11 @@ customRoutes.openapi(editsQueueRoute, (c) => {
     lyrics: r.lyrics ?? undefined,
     timing: r.timing ?? undefined,
     createdAt: r.createdAt,
+    displayName: r.displayName?.trim() || "Anônimo",
+    stale: staleOf(db, r.musicId, r.baseHash),
+    baseHash: r.baseHash ?? undefined,
+    mergedByConcilio: r.merged === 1,
+    promotedToCatalog: r.promoted === 1,
   }));
   return c.json({ edits: rows }, 200);
 });
@@ -3324,6 +3539,7 @@ const editsDecideRoute = createRoute({
           schema: z.object({
             decision: z.enum(["approved", "rejected"]),
             reason: z.string().max(2000).optional(),
+            othersReason: z.string().max(2000).optional(),
           }),
         },
       },
@@ -3375,7 +3591,7 @@ customRoutes.openapi(editsDecideRoute, (c) => {
   if (!isConcilioMember(db, user.id_user))
     return c.json({ error: "concilio membership required" }, 403);
   const editId = Number(c.req.valid("param").id);
-  const { decision, reason } = c.req.valid("json");
+  const { decision, reason, othersReason } = c.req.valid("json");
   try {
     const row = decideEdit(db, {
       editId,
@@ -3383,11 +3599,14 @@ customRoutes.openapi(editsDecideRoute, (c) => {
       tenantId: c.get("tenantId"),
       decision,
       reason,
+      othersReason,
     });
     if (!row)
       return c.json({ error: "edit not found or already decided" }, 404);
     return c.json({ ok: true }, 200);
   } catch (e) {
+    if (e instanceof EditError)
+      return c.json({ error: e.message }, e.status === 403 ? 403 : 422);
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("reason")) return c.json({ error: msg }, 422);
     return c.json({ error: "internal error" }, 500);
@@ -3451,6 +3670,7 @@ const editsAppliedRoute = createRoute({
                 musicId: z.number(),
                 lyrics: z.string().nullable(),
                 timing: z.string().nullable(),
+                stale: z.boolean().nullable(),
               }),
             ),
           }),
