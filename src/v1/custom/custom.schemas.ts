@@ -276,6 +276,16 @@ export const MeResponseSchema = z.object({
     email: z.string().email(),
     displayName: z.string().nullable(),
   }),
+  // F5-0 (aditivo): papéis da comunidade; [] para usuário comum.
+  roles: z
+    .array(
+      z.object({
+        role: z.enum(["admin", "gm"]),
+        status: z.enum(["active", "paused"]),
+        term_end: z.string().nullable(),
+      }),
+    )
+    .default([]),
 });
 
 /** Exclusão de conta: a senha atual é obrigatória nas sessões de token opaco

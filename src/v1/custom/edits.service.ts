@@ -1,10 +1,11 @@
 /**
  * Editas da Comunidade — service (SPEC piano-community-edits v1.0).
  * Fila de correções de letra/timing sobre músicas oficiais.
- * GM role v1: coluna is_gm em custom_users (concessão SQL manual);
- * isolado aqui para trocar a fonte em fase 2 sem tocar endpoints (RF-07).
+ * GM role: F5-0 trocou a fonte de custom_users.is_gm para community_roles
+ * (SPEC-F5 §4) sem tocar endpoints (RF-07).
  */
 import type { Database } from "better-sqlite3";
+import { hasRole } from "./community-roles.service.js";
 import { baseHash, parseSlides, type Slide } from "./edits-validate.js";
 import { sendEmail } from "./mail.service.js";
 import { notify } from "./promotion.service.js";
@@ -19,11 +20,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type EditStatus = "published" | "approved" | "rejected";
 
-export function isConcilioMember(db: Database, userId: number): boolean {
-  const row = db
-    .prepare(`SELECT is_gm FROM custom_users WHERE id_user = ?`)
-    .get(userId) as { is_gm: number } | undefined;
-  return !!row && row.is_gm === 1;
+/** F5-0: fonte de poder = community_roles (gm|admin ativos). is_gm é só legado migrado. */
+export function isConcilioMember(
+  db: Database,
+  userId: number,
+  tenantId = "piano",
+): boolean {
+  return hasRole(db, userId, tenantId, "gm", "admin");
 }
 
 export interface EditRow {
@@ -144,7 +147,7 @@ export function publishEdit(
     const wait = Math.ceil(((recent.oldest ?? now) + DAY_MS - now) / 1000);
     throw new EditError(429, "rate limit", Math.max(wait, 1));
   }
-  const merged = params.merged && isConcilioMember(db, params.authorId) ? 1 : 0;
+  const merged = params.merged && isConcilioMember(db, params.authorId, params.tenantId) ? 1 : 0;
 
   if (existing) {
     // RF-04: novo publish do mesmo autor/música substitui o pending anterior.

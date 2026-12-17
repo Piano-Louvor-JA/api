@@ -2149,6 +2149,7 @@ customRoutes.openapi(meRoute, (c) => {
         email: session.email,
         displayName: session.display_name,
       },
+      roles: getActiveRoles(db, session.id_user, c.get("tenantId")),
     },
     200,
   );
@@ -3094,6 +3095,7 @@ customRoutes.openapi(seasonalEventRoute, (c) => {
   );
 });
 
+import { getActiveRoles } from "./community-roles.service.js";
 import {
   appliedEdits,
   decideEdit,
@@ -3356,7 +3358,7 @@ const editsPromoteRoute = createRoute({
 customRoutes.openapi(editsPromoteRoute, (c) => {
   const user = c.get("user") as { id_user: number };
   const db = getDb();
-  if (!isConcilioMember(db, user.id_user))
+  if (!isConcilioMember(db, user.id_user, c.get("tenantId")))
     return c.json({ error: "concilio membership required" }, 403);
   const id = Number(c.req.valid("param").id);
   const { promoted } = c.req.valid("json");
@@ -3421,7 +3423,7 @@ const editsQueueRoute = createRoute({
 customRoutes.openapi(editsQueueRoute, (c) => {
   const user = c.get("user") as { id_user: number };
   const db = getDb();
-  if (!isConcilioMember(db, user.id_user))
+  if (!isConcilioMember(db, user.id_user, c.get("tenantId")))
     return c.json({ error: "concilio membership required" }, 403);
   const status = (c.req.query("status") ?? "published") as
     | "published"
@@ -3588,7 +3590,7 @@ const editsDecideRoute = createRoute({
 customRoutes.openapi(editsDecideRoute, (c) => {
   const user = c.get("user") as { id_user: number };
   const db = getDb();
-  if (!isConcilioMember(db, user.id_user))
+  if (!isConcilioMember(db, user.id_user, c.get("tenantId")))
     return c.json({ error: "concilio membership required" }, 403);
   const editId = Number(c.req.valid("param").id);
   const { decision, reason, othersReason } = c.req.valid("json");

@@ -4,17 +4,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-import { hashToken } from "../../src/v1/custom/auth.service.js";
 import { run as runCli } from "../../src/cli/community-role.js";
+import { hashToken } from "../../src/v1/custom/auth.service.js";
 import {
   expireTerms,
   getActiveRoles,
   grantRole,
   MAX_ACTIVE_GMS,
   pauseRole,
-  revokeRole,
   RoleLimitError,
+  revokeRole,
 } from "../../src/v1/custom/community-roles.service.js";
 import { isConcilioMember } from "../../src/v1/custom/edits.service.js";
 import { type SeededDb, setupSeededDb } from "../helpers/seeded-db.js";
@@ -41,10 +40,13 @@ describe("F5-0 community_roles", () => {
     );
   };
   const token = (userId: number) => {
-    const t = `f5-tok-${userId}`;
+    seq += 1;
+    const t = `f5-tok-${userId}-${seq}`;
     app
       .getDb()
-      .prepare(`INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`)
+      .prepare(
+        `INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`,
+      )
       .run(hashToken(t), userId);
     return t;
   };
@@ -101,9 +103,11 @@ describe("F5-0 community_roles", () => {
       "utf-8",
     );
     expect(down).toMatch(/DROP TABLE IF EXISTS community_roles/);
-    expect(down).not.toMatch(/is_gm/);
+    expect(down).not.toMatch(/ALTER TABLE|DROP COLUMN/i);
     const col = db
-      .prepare(`SELECT 1 FROM pragma_table_info('custom_users') WHERE name='is_gm'`)
+      .prepare(
+        `SELECT 1 FROM pragma_table_info('custom_users') WHERE name='is_gm'`,
+      )
       .get();
     expect(col).toBeTruthy();
   });
@@ -134,12 +138,22 @@ describe("F5-0 community_roles", () => {
       roles: { role: string; status: string; term_end: string | null }[];
     };
     expect(body.roles.map((r) => r.role).sort()).toEqual(["admin", "gm"]);
-    pauseRole(db, { userId: id, role: "gm", actor: null, reason: "férias longas" });
+    pauseRole(db, {
+      userId: id,
+      role: "gm",
+      actor: null,
+      reason: "férias longas",
+    });
     const paused = (await (await me(token(id))).json()) as {
       roles: { role: string; status: string }[];
     };
     expect(paused.roles.find((r) => r.role === "gm")?.status).toBe("paused");
-    revokeRole(db, { userId: id, role: "gm", actor: null, reason: "fim de mandato" });
+    revokeRole(db, {
+      userId: id,
+      role: "gm",
+      actor: null,
+      reason: "fim de mandato",
+    });
     const after = (await (await me(token(id))).json()) as {
       roles: { role: string }[];
     };
@@ -159,7 +173,12 @@ describe("F5-0 community_roles", () => {
     }
     const extra = mkUser("g-extra");
     expect(() =>
-      grantRole(db, { userId: extra, role: "gm", via: "nomination", actor: null }),
+      grantRole(db, {
+        userId: extra,
+        role: "gm",
+        via: "nomination",
+        actor: null,
+      }),
     ).toThrow(RoleLimitError);
     // admin não conta
     expect(() =>
@@ -190,19 +209,33 @@ describe("F5-0 community_roles", () => {
     ).run(id);
     const n = expireTerms(db, new Date("2026-12-17T00:00:00Z"));
     expect(n).toBe(1);
-    expect(getActiveRoles(db, id, "piano")).toEqual([]);
+    expect(getActiveRoles(db, id, "piano").map((r) => r.status)).toEqual([
+      "paused",
+    ]);
     expect(isConcilioMember(db, id)).toBe(false);
     const audit = db
-      .prepare(`SELECT COUNT(*) c FROM audit_events WHERE action = 'community_role.expired'`)
+      .prepare(
+        `SELECT COUNT(*) c FROM audit_events WHERE action = 'community_role.expired'`,
+      )
       .get() as { c: number };
     expect(audit.c).toBeGreaterThanOrEqual(1);
   });
 
-  it("isConcilioMember lê community_roles (admin e gm), não is_gm", () => {
+  it("isConcilioMember lê community_roles; is_gm legado é espelhado, não lido", () => {
     const db = app.getDb();
     db.prepare(`DELETE FROM community_roles`).run();
-    const legacyOnly = mkUser("flag-only", "piano", 1); // is_gm=1 sem linha
-    expect(isConcilioMember(db, legacyOnly)).toBe(false);
+    // flag legada concedida por SQL manual (runbook v1) → trigger deriva a linha
+    const legacy = mkUser("flag-sql", "piano", 1);
+    expect(isConcilioMember(db, legacy)).toBe(true);
+    // sem linha em community_roles (removida à mão) a flag sozinha NÃO dá poder
+    db.prepare(`DELETE FROM community_roles WHERE user_id = ?`).run(legacy);
+    expect(isConcilioMember(db, legacy)).toBe(false);
+    // UPDATE is_gm 0→1 também espelha; 1→0 revoga
+    const upd = mkUser("flag-upd");
+    db.prepare(`UPDATE custom_users SET is_gm = 1 WHERE id_user = ?`).run(upd);
+    expect(isConcilioMember(db, upd)).toBe(true);
+    db.prepare(`UPDATE custom_users SET is_gm = 0 WHERE id_user = ?`).run(upd);
+    expect(isConcilioMember(db, upd)).toBe(false);
     const adm = mkUser("adm");
     grantRole(db, { userId: adm, role: "admin", via: "seed", actor: null });
     expect(isConcilioMember(db, adm)).toBe(true);
@@ -250,39 +283,72 @@ describe("F5-0 community_roles", () => {
     db.prepare(`DELETE FROM community_roles`).run();
     const id = mkUser("cli");
     const email = (
-      db.prepare(`SELECT email FROM custom_users WHERE id_user = ?`).get(id) as {
+      db
+        .prepare(`SELECT email FROM custom_users WHERE id_user = ?`)
+        .get(id) as {
         email: string;
       }
     ).email;
     const out: string[] = [];
     expect(
-      runCli(["grant", "--email", email, "--role", "admin"], (l) => out.push(l), db),
+      runCli(
+        ["grant", "--email", email, "--role", "admin"],
+        (l) => out.push(l),
+        db,
+      ),
     ).toBe(0);
     expect(
-      runCli(["grant", "--email", email, "--role", "admin"], (l) => out.push(l), db),
+      runCli(
+        ["grant", "--email", email, "--role", "admin"],
+        (l) => out.push(l),
+        db,
+      ),
     ).toBe(0);
     const count = db
-      .prepare(`SELECT COUNT(*) c FROM community_roles WHERE user_id = ? AND role='admin'`)
+      .prepare(
+        `SELECT COUNT(*) c FROM community_roles WHERE user_id = ? AND role='admin'`,
+      )
       .get(id) as { c: number };
     expect(count.c).toBe(1);
     expect(
       runCli(
-        ["revoke", "--email", email, "--role", "admin", "--reason", "teste CLI"],
+        [
+          "revoke",
+          "--email",
+          email,
+          "--role",
+          "admin",
+          "--reason",
+          "teste CLI",
+        ],
         (l) => out.push(l),
         db,
       ),
     ).toBe(0);
     expect(getActiveRoles(db, id, "piano")).toEqual([]);
     const audits = db
-      .prepare(
-        `SELECT action FROM audit_events WHERE target = ? ORDER BY id`,
-      )
+      .prepare(`SELECT action FROM audit_events WHERE target = ? ORDER BY id`)
       .all(`user:${id}`) as { action: string }[];
     expect(audits.map((a) => a.action)).toEqual(
-      expect.arrayContaining(["community_role.granted", "community_role.revoked"]),
+      expect.arrayContaining([
+        "community_role.granted",
+        "community_role.revoked",
+      ]),
     );
-    expect(runCli(["grant", "--email", "nao@existe.x", "--role", "gm"], (l) => out.push(l), db)).toBe(1);
-    expect(runCli(["grant", "--email", email, "--role", "ceo"], (l) => out.push(l), db)).toBe(1);
+    expect(
+      runCli(
+        ["grant", "--email", "nao@existe.x", "--role", "gm"],
+        (l) => out.push(l),
+        db,
+      ),
+    ).toBe(1);
+    expect(
+      runCli(
+        ["grant", "--email", email, "--role", "ceo"],
+        (l) => out.push(l),
+        db,
+      ),
+    ).toBe(1);
   });
 
   it("/edits/queue segue autorizando gm via community_roles e 403 sem papel", async () => {
@@ -291,11 +357,11 @@ describe("F5-0 community_roles", () => {
     const gm = mkUser("edits-gm");
     const plain = mkUser("edits-plain");
     grantRole(db, { userId: gm, role: "gm", via: "nomination", actor: null });
-    const ok = await app.router.request("/v1/custom/edits/queue", {
+    const ok = await app.router.request("/v1/custom/edits", {
       headers: { authorization: `Bearer ${token(gm)}` },
     });
     expect(ok.status).toBe(200);
-    const no = await app.router.request("/v1/custom/edits/queue", {
+    const no = await app.router.request("/v1/custom/edits", {
       headers: { authorization: `Bearer ${token(plain)}` },
     });
     expect(no.status).toBe(403);
