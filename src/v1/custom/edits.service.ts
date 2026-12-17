@@ -147,7 +147,10 @@ export function publishEdit(
     const wait = Math.ceil(((recent.oldest ?? now) + DAY_MS - now) / 1000);
     throw new EditError(429, "rate limit", Math.max(wait, 1));
   }
-  const merged = params.merged && isConcilioMember(db, params.authorId, params.tenantId) ? 1 : 0;
+  const merged =
+    params.merged && isConcilioMember(db, params.authorId, params.tenantId)
+      ? 1
+      : 0;
 
   if (existing) {
     // RF-04: novo publish do mesmo autor/música substitui o pending anterior.
