@@ -711,6 +711,12 @@ function multilingueLang(_c: any, version: string): string | null {
   // Mapa estático (migration 040) primeiro; DB como autoridade se povoado.
   const lang = multilingueLangForVersion(version);
   if (lang) return lang;
+  // Versões v1 (ids < 100: pt 1–13, es 10–12) vêm do upstream, nunca do
+  // tarball — mesmo com idioma que ganhou tarball na v2 (es 205/206). Sem
+  // isso o capítulo dava 404 e o cache já baixado era apagado, deixando o
+  // bundle da SEV (12) incompleto.
+  const id = Number(version);
+  if (Number.isFinite(id) && id < 100) return null;
   try {
     const row = getDb()
       .prepare("SELECT language FROM bible_versions WHERE id_version = ?")
