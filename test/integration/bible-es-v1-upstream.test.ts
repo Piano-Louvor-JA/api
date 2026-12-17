@@ -85,4 +85,23 @@ describe("Bíblias es v1 (10, 11, 12) seguem no upstream", () => {
     expect(existsSync(cachePath(key))).toBe(true);
     rmSync(cachePath(key), { force: true });
   });
+
+  it("versão v2 (≥100) fora do mapa estático, com idioma de tarball no DB, vai ao tarball", async () => {
+    const key = "bible_299_67_1";
+    rmSync(cachePath(key), { force: true });
+    fixture
+      .getDb()
+      .prepare(
+        "INSERT OR REPLACE INTO bible_versions (id_version, name, language) VALUES ('299', 'Teste v2', 'es')",
+      )
+      .run();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await app.request(`/json_db/${key}`);
+    // Capítulo ausente no tarball "es": 404 definitivo, sem upstream
+    expect(res.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(existsSync(cachePath(key))).toBe(false);
+  });
 });
