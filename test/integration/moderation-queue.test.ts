@@ -43,6 +43,21 @@ describe("F5-2 fila e parecer", () => {
   };
   const mkGm = (label = "gm", tenant = "piano") => {
     const u = mkUser(label, tenant);
+    // teto de 12 é real: abre vaga pausando o GM mais antigo do tenant (higiene de teste)
+    const full = app
+      .getDb()
+      .prepare(
+        `SELECT COUNT(*) c FROM community_roles WHERE tenant_id = ? AND role='gm' AND status='active'`,
+      )
+      .get(tenant) as { c: number };
+    if (full.c >= 12) {
+      app
+        .getDb()
+        .prepare(
+          `UPDATE community_roles SET status='paused' WHERE id = (SELECT MIN(id) FROM community_roles WHERE tenant_id = ? AND role='gm' AND status='active')`,
+        )
+        .run(tenant);
+    }
     grantRole(app.getDb(), {
       userId: u.id,
       role: "gm",

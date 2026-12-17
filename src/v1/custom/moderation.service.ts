@@ -4,7 +4,8 @@
  * `moderation_state='desativado'` é a ocultação da moderação (admin/parecer).
  */
 import type { Database } from "better-sqlite3";
-import { auditEvent } from "./community-roles.service.js";
+import { isCocItem, SUGGESTED_COC } from "./coc-items.js";
+import { actorLabel, auditEvent, hasRole } from "./community-roles.service.js";
 
 export type TargetType = "collection" | "music" | "edit";
 export type Category =
@@ -300,4 +301,543 @@ export function visibleFilter(
     WHERE mc.target_type = '${type}' AND mc.target_id = ${alias}.${pk}
       AND mc.hidden = 1 AND mc.status NOT IN ('mantido','removido')
   ))`;
+}
+
+// ───────────────────────── A2: fila, detalhe, parecer ─────────────────────────
+
+export const MIN_NOTE = 20;
+
+export type Decision = "mantido" | "removido";
+export type CaseStatus =
+  | "open"
+  | "aguardando_segundo_parecer"
+  | "escalado_admin"
+  | "mantido"
+  | "removido";
+
+interface CaseRow {
+  id: number;
+  tenant_id: string;
+  target_type: TargetType;
+  target_id: number;
+  priority: "grave" | "tres" | "leve";
+  status: CaseStatus;
+  hidden: number;
+  opened_at: string;
+  due_at: string;
+  decided_at: string | null;
+}
+
+const PRIORITY_RANK = `CASE priority WHEN 'grave' THEN 0 WHEN 'tres' THEN 1 ELSE 2 END`;
+const ACTIVE = `('open','aguardando_segundo_parecer','escalado_admin')`;
+
+export function getCase(
+  db: Database,
+  id: number,
+  tenantId: string,
+): CaseRow | undefined {
+  return db
+    .prepare(`SELECT * FROM moderation_cases WHERE id = ? AND tenant_id = ?`)
+    .get(id, tenantId) as CaseRow | undefined;
+}
+
+/** Impedido = autor do alvo ou QUALQUER reportante do caso (§4). */
+export function isConflicted(
+  db: Database,
+  kase: CaseRow,
+  userId: number,
+): boolean {
+  const target = resolveTarget(
+    db,
+    kase.target_type,
+    kase.target_id,
+    kase.tenant_id,
+  );
+  if (target?.ownerId === userId) return true;
+  return !!db
+    .prepare(
+      `SELECT 1 FROM content_reports WHERE case_id = ? AND reporter_id = ? LIMIT 1`,
+    )
+    .get(kase.id, userId);
+}
+
+export interface QueueQuery {
+  tenantId: string;
+  type?: TargetType;
+  category?: Category;
+  cursor?: string | null;
+  limit?: number;
+  now?: Date;
+}
+
+/** Cursor opaco = base64(rank|opened_at|id) — estável sob inserções. */
+function encodeCursor(rank: number, openedAt: string, id: number): string {
+  return Buffer.from(`${rank}|${openedAt}|${id}`).toString("base64url");
+}
+function decodeCursor(
+  c: string,
+): { rank: number; openedAt: string; id: number } | null {
+  try {
+    const [r, o, i] = Buffer.from(c, "base64url").toString().split("|");
+    if (r === undefined || o === undefined || i === undefined) return null;
+    const rank = Number(r);
+    const id = Number(i);
+    return Number.isInteger(rank) && Number.isInteger(id)
+      ? { rank, openedAt: o, id }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function listQueue(db: Database, q: QueueQuery) {
+  const now = q.now ?? new Date();
+  const limit = Math.min(100, Math.max(1, q.limit ?? 25));
+  const where = [`tenant_id = ?`, `status IN ${ACTIVE}`];
+  const params: unknown[] = [q.tenantId];
+  if (q.type) {
+    where.push(`target_type = ?`);
+    params.push(q.type);
+  }
+  if (q.category) {
+    where.push(
+      `EXISTS (SELECT 1 FROM content_reports r WHERE r.case_id = moderation_cases.id AND r.category = ?)`,
+    );
+    params.push(q.category);
+  }
+  const base = where.join(" AND ");
+  const total = (
+    db
+      .prepare(`SELECT COUNT(*) c FROM moderation_cases WHERE ${base}`)
+      .get(...params) as {
+      c: number;
+    }
+  ).c;
+  const oldest = db
+    .prepare(`SELECT MIN(opened_at) o FROM moderation_cases WHERE ${base}`)
+    .get(...params) as { o: string | null };
+
+  const cur = q.cursor ? decodeCursor(q.cursor) : null;
+  const pageWhere = cur
+    ? `${base} AND (${PRIORITY_RANK} > ? OR (${PRIORITY_RANK} = ? AND (opened_at > ? OR (opened_at = ? AND id > ?))))`
+    : base;
+  const pageParams = cur
+    ? [...params, cur.rank, cur.rank, cur.openedAt, cur.openedAt, cur.id]
+    : params;
+  const rows = db
+    .prepare(
+      `SELECT *, ${PRIORITY_RANK} AS rank FROM moderation_cases WHERE ${pageWhere}
+       ORDER BY rank ASC, opened_at ASC, id ASC LIMIT ?`,
+    )
+    .all(...pageParams, limit + 1) as (CaseRow & { rank: number })[];
+  const more = rows.length > limit;
+  const page = more ? rows.slice(0, limit) : rows;
+  const last = page[page.length - 1];
+  return {
+    items: page.map((r) => ({
+      id: r.id,
+      target_type: r.target_type,
+      target_id: r.target_id,
+      priority: r.priority,
+      status: r.status,
+      hidden: r.hidden === 1,
+      opened_at: r.opened_at,
+      due_at: r.due_at,
+      overdue: Date.parse(r.due_at) < now.getTime(),
+      reports_count: (
+        db
+          .prepare(`SELECT COUNT(*) c FROM content_reports WHERE case_id = ?`)
+          .get(r.id) as {
+          c: number;
+        }
+      ).c,
+    })),
+    count: total,
+    oldest_age_days: oldest.o
+      ? Math.floor((now.getTime() - Date.parse(oldest.o)) / DAY_MS)
+      : 0,
+    next_cursor:
+      more && last ? encodeCursor(last.rank, last.opened_at, last.id) : null,
+  };
+}
+
+export function caseDetail(db: Database, kase: CaseRow) {
+  const target = resolveTarget(
+    db,
+    kase.target_type,
+    kase.target_id,
+    kase.tenant_id,
+  );
+  const preview = (() => {
+    if (kase.target_type === "collection") {
+      return db
+        .prepare(
+          `SELECT id_collection AS id, name, description, author_name, visibility, moderation_state
+           FROM custom_collections WHERE id_collection = ?`,
+        )
+        .get(kase.target_id);
+    }
+    if (kase.target_type === "music") {
+      return db
+        .prepare(
+          `SELECT id_music AS id, name, lyric, moderation_state FROM custom_musics WHERE id_music = ?`,
+        )
+        .get(kase.target_id);
+    }
+    return db
+      .prepare(
+        `SELECT id, music_id, lyrics, status FROM custom_edits WHERE id = ?`,
+      )
+      .get(kase.target_id);
+  })();
+  const reports = db
+    .prepare(
+      `SELECT reporter_id, category, reason, status, created_at FROM content_reports
+       WHERE case_id = ? ORDER BY id`,
+    )
+    .all(kase.id) as { category: string }[];
+  const opinions = db
+    .prepare(
+      `SELECT gm_user_id, decision, coc_item, note, created_at FROM moderation_opinions
+       WHERE case_id = ? ORDER BY id`,
+    )
+    .all(kase.id);
+  const ownerId = target?.ownerId ?? null;
+  const strikes =
+    ownerId === null
+      ? 0
+      : tableExists(db, "author_strikes")
+        ? (
+            db
+              .prepare(
+                `SELECT COUNT(*) c FROM author_strikes WHERE user_id = ? AND status <> 'revoked'`,
+              )
+              .get(ownerId) as { c: number }
+          ).c
+        : 0;
+  const removed =
+    ownerId === null
+      ? 0
+      : (
+          db
+            .prepare(
+              `SELECT COUNT(*) c FROM moderation_cases mc
+             JOIN custom_collections cc ON mc.target_type='collection' AND cc.id_collection = mc.target_id
+             WHERE mc.status = 'removido' AND cc.owner_id = ?`,
+            )
+            .get(ownerId) as { c: number }
+        ).c;
+  const firstCategory =
+    (reports[0] as { category: string } | undefined)?.category ?? "outro";
+  const graveCat = (reports as { category: string }[]).find((r) =>
+    isGrave(r.category),
+  )?.category;
+  return {
+    id: kase.id,
+    target: { type: kase.target_type, id: kase.target_id, preview },
+    priority: kase.priority,
+    status: kase.status,
+    hidden: kase.hidden === 1,
+    opened_at: kase.opened_at,
+    due_at: kase.due_at,
+    reports,
+    opinions,
+    author_history: { user_id: ownerId, strikes, removed_items: removed },
+    suggested_coc_item: SUGGESTED_COC[graveCat ?? firstCategory] ?? "1.6",
+  };
+}
+
+function tableExists(db: Database, name: string): boolean {
+  return !!db
+    .prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?`)
+    .get(name);
+}
+
+const MSG = {
+  // TODO BD-5: copy provisória (tom final é do Rafael).
+  kept: (note: string) =>
+    `Analisamos o conteúdo que você reportou e decidimos mantê-lo. Explicação da moderação: ${note}`,
+  removed: (coc: string, note: string) =>
+    `Seu conteúdo foi removido pela moderação (Código de Conduta, item ${coc}). Motivo: ${note}. Você pode recorrer em "Minha área" → Strikes.`,
+};
+
+function notifyTx(
+  db: Database,
+  userId: number,
+  type: string,
+  title: string,
+  body: string,
+): void {
+  db.prepare(
+    `INSERT INTO user_notifications (user_id, type, title, body) VALUES (?, ?, ?, ?)`,
+  ).run(userId, type, title, body);
+}
+
+export interface DecideInput {
+  tenantId: string;
+  caseId: number;
+  actorId: number;
+  decision: Decision;
+  note: string;
+  cocItem: string;
+  now?: Date;
+}
+
+/**
+ * Parecer (RF-2.3/2.4). Tudo na MESMA transação: opinião + status do caso +
+ * estado do alvo + notificação + audit_events (+ strike via hook de A4).
+ * Hook `onRemoved` é injetado por strikes.service (A4) — default no-op.
+ */
+export type RemovedHook = (
+  db: Database,
+  args: {
+    caseId: number;
+    authorId: number;
+    cocItem: string;
+    note: string;
+    now: Date;
+  },
+) => void;
+let onRemoved: RemovedHook = () => {};
+export function setRemovedHook(h: RemovedHook): void {
+  onRemoved = h;
+}
+
+export function decideCase(
+  db: Database,
+  input: DecideInput,
+): { status: CaseStatus } {
+  const now = input.now ?? new Date();
+  if (input.note.trim().length < MIN_NOTE)
+    throw new ModerationError(422, "note-too-short");
+  if (!isCocItem(input.cocItem))
+    throw new ModerationError(422, "invalid-coc-item");
+
+  const tx = db.transaction((): { status: CaseStatus } => {
+    const kase = getCase(db, input.caseId, input.tenantId);
+    if (!kase) throw new ModerationError(404, "not-found");
+    if (kase.status === "mantido" || kase.status === "removido") {
+      throw new ModerationError(409, "already-decided");
+    }
+    const isAdmin = hasRole(db, input.actorId, input.tenantId, "admin");
+    const isGm = hasRole(db, input.actorId, input.tenantId, "gm");
+    if (!isAdmin && !isGm) throw new ModerationError(403, "forbidden");
+
+    if (isConflicted(db, kase, input.actorId)) {
+      auditEvent(db, {
+        tenantId: input.tenantId,
+        actor: actorLabel(input.actorId),
+        action: "moderation.conflict_of_interest",
+        target: `case:${kase.id}`,
+      });
+      // grava antes de lançar: o throw reverte a tx, então o audit é gravado fora (ver wrapper).
+      throw new ConflictOfInterest();
+    }
+    // escalado ao admin: só admin decide
+    if (kase.status === "escalado_admin" && !isAdmin) {
+      throw new ModerationError(403, "admin-only");
+    }
+
+    const prior = db
+      .prepare(
+        `SELECT decision FROM moderation_opinions WHERE case_id = ? AND gm_user_id = ?`,
+      )
+      .get(kase.id, input.actorId);
+    if (prior) throw new ModerationError(409, "already-opined");
+
+    db.prepare(
+      `INSERT INTO moderation_opinions (case_id, gm_user_id, decision, coc_item, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(
+      kase.id,
+      input.actorId,
+      input.decision,
+      input.cocItem,
+      input.note,
+      now.toISOString(),
+    );
+
+    const grave = hasGraveReport(db, kase.id);
+    const opinions = db
+      .prepare(
+        `SELECT o.decision, o.gm_user_id FROM moderation_opinions o WHERE o.case_id = ? ORDER BY o.id`,
+      )
+      .all(kase.id) as { decision: Decision; gm_user_id: number }[];
+
+    let final: CaseStatus;
+    if (isAdmin) {
+      final = input.decision; // admin decide sozinho (inclusive grave e divergência)
+    } else if (input.decision === "mantido") {
+      // Ressalva 2 do PLAN: 1 GM basta para "mantido"; mas se já há parecer de remoção em caso grave → diverge.
+      const removedBefore = opinions.filter(
+        (o) => o.decision === "removido" && o.gm_user_id !== input.actorId,
+      ).length;
+      final = grave && removedBefore > 0 ? "escalado_admin" : "mantido";
+    } else if (!grave) {
+      final = "removido"; // leve: 1 GM basta
+    } else {
+      const removedN = new Set(
+        opinions
+          .filter((o) => o.decision === "removido")
+          .map((o) => o.gm_user_id),
+      ).size;
+      const keptByOther = opinions.some(
+        (o) => o.decision === "mantido" && o.gm_user_id !== input.actorId,
+      );
+      final = keptByOther
+        ? "escalado_admin"
+        : removedN >= 2
+          ? "removido"
+          : "aguardando_segundo_parecer";
+    }
+
+    const closing = final === "mantido" || final === "removido";
+    db.prepare(
+      `UPDATE moderation_cases SET status = ?, hidden = ?, decided_at = ? WHERE id = ?`,
+    ).run(
+      final,
+      closing ? (final === "removido" ? 1 : 0) : 1,
+      closing ? now.toISOString() : null,
+      kase.id,
+    );
+    // casos pendentes continuam ocultos; leve em avaliação (open) só chega aqui via decide
+    if (closing) {
+      db.prepare(
+        `UPDATE content_reports SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE case_id = ? AND status = 'open'`,
+      ).run(final, input.actorId, now.toISOString(), input.note, kase.id);
+      applyOutcome(db, kase, final, input, now);
+    }
+
+    auditEvent(db, {
+      tenantId: input.tenantId,
+      actor: actorLabel(input.actorId),
+      action: "moderation.decided",
+      target: `case:${kase.id}`,
+      before: { status: kase.status, hidden: kase.hidden === 1 },
+      after: {
+        status: final,
+        decision: input.decision,
+        coc_item: input.cocItem,
+        target: `${kase.target_type}:${kase.target_id}`,
+      },
+    });
+    return { status: final };
+  });
+
+  try {
+    return tx();
+  } catch (e) {
+    if (e instanceof ConflictOfInterest) {
+      // a tx foi revertida; o impedimento precisa ficar auditado → grava fora dela.
+      auditEvent(db, {
+        tenantId: input.tenantId,
+        actor: actorLabel(input.actorId),
+        action: "moderation.conflict_of_interest",
+        target: `case:${input.caseId}`,
+      });
+      throw new ModerationError(403, "conflict-of-interest");
+    }
+    throw e;
+  }
+}
+
+class ConflictOfInterest extends Error {}
+
+function hasGraveReport(db: Database, caseId: number): boolean {
+  return !!db
+    .prepare(
+      `SELECT 1 FROM content_reports WHERE case_id = ?
+       AND category IN ('doutrina','improprio','copyright') LIMIT 1`,
+    )
+    .get(caseId);
+}
+
+function applyOutcome(
+  db: Database,
+  kase: CaseRow,
+  final: "mantido" | "removido" | CaseStatus,
+  input: DecideInput,
+  now: Date,
+): void {
+  const target = resolveTarget(
+    db,
+    kase.target_type,
+    kase.target_id,
+    kase.tenant_id,
+  );
+  if (final === "mantido") {
+    const reporters = db
+      .prepare(
+        `SELECT DISTINCT reporter_id FROM content_reports WHERE case_id = ?`,
+      )
+      .all(kase.id) as { reporter_id: number }[];
+    for (const r of reporters) {
+      notifyTx(
+        db,
+        r.reporter_id,
+        "moderation_report_kept",
+        "Seu report foi analisado",
+        MSG.kept(input.note),
+      );
+    }
+    return;
+  }
+  // removido: alvo desativado (visível ao dono) + notificação + strike (hook A4)
+  if (kase.target_type === "collection" || kase.target_type === "music") {
+    const t =
+      kase.target_type === "collection"
+        ? "custom_collections"
+        : "custom_musics";
+    const pk = kase.target_type === "collection" ? "id_collection" : "id_music";
+    db.prepare(
+      `UPDATE ${t} SET moderation_state = 'desativado', moderation_reason = ?, moderation_by = ?, moderation_at = ? WHERE ${pk} = ?`,
+    ).run(input.note, input.actorId, now.toISOString(), kase.target_id);
+  } else {
+    db.prepare(
+      `UPDATE custom_edits SET status = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'published'`,
+    ).run(input.note, input.actorId, now.toISOString(), kase.target_id);
+  }
+  if (target?.ownerId != null) {
+    notifyTx(
+      db,
+      target.ownerId,
+      "moderation_content_removed",
+      "Seu conteúdo foi removido",
+      MSG.removed(input.cocItem, input.note),
+    );
+    onRemoved(db, {
+      caseId: kase.id,
+      authorId: target.ownerId,
+      cocItem: input.cocItem,
+      note: input.note,
+      now,
+    });
+  }
+}
+
+export function myOpinions(db: Database, userId: number, tenantId: string) {
+  return (
+    db
+      .prepare(
+        `SELECT o.case_id, o.decision AS my_decision, o.coc_item, o.note, o.created_at,
+                c.status AS final_status, c.target_type, c.target_id
+         FROM moderation_opinions o JOIN moderation_cases c ON c.id = o.case_id
+         WHERE o.gm_user_id = ? AND c.tenant_id = ? ORDER BY o.id DESC LIMIT 100`,
+      )
+      .all(userId, tenantId) as {
+      case_id: number;
+      my_decision: Decision;
+      final_status: CaseStatus;
+      coc_item: string;
+      note: string;
+      created_at: string;
+      target_type: string;
+      target_id: number;
+    }[]
+  ).map((r) => ({
+    ...r,
+    diverged:
+      (r.final_status === "mantido" || r.final_status === "removido") &&
+      r.final_status !== r.my_decision,
+  }));
 }
