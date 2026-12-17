@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   escapesMediaDir,
+  localOnlyMediaPath,
   mirrorablePath,
   NegativeCache,
   Semaphore,
@@ -29,6 +30,27 @@ describe("SEC-143: mirrorablePath (allowlist de extensão)", () => {
     expect(mirrorablePath("../etc/passwd.mp3")).toBe(false);
     expect(mirrorablePath("a/../../etc.mp3")).toBe(false);
     expect(mirrorablePath("/etc/passwd.mp3")).toBe(false);
+  });
+});
+
+describe("localOnlyMediaPath (vídeos de módulo só do disco)", () => {
+  it("aceita mp4 dentro de modulos/", () => {
+    expect(
+      localOnlyMediaPath("modulos/fundos-musicais/sistemas/01-a.mp4"),
+    ).toBe(true);
+    expect(localOnlyMediaPath("modulos/x/B.MP4")).toBe(true);
+  });
+
+  it("rejeita fora de modulos/, outra extensão ou traversal", () => {
+    expect(localOnlyMediaPath("hinos/a.mp4")).toBe(false);
+    expect(localOnlyMediaPath("modulos/a.mp3")).toBe(false);
+    expect(localOnlyMediaPath("modulos/../etc/a.mp4")).toBe(false);
+    expect(localOnlyMediaPath("/modulos/a.mp4")).toBe(false);
+    expect(localOnlyMediaPath("")).toBe(false);
+  });
+
+  it("mp4 continua fora do mirror", () => {
+    expect(mirrorablePath("modulos/a.mp4")).toBe(false);
   });
 });
 

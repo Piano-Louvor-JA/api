@@ -20,6 +20,21 @@ export function mirrorablePath(path: string): boolean {
 }
 
 /**
+ * Vídeos publicados direto na VPS (ex.: vídeos de fundo dos Fundos Musicais
+ * em modulos/fundos-musicais/sistemas/*.mp4). Só servidos do disco: nunca
+ * entram no mirror on-demand (o upstream não tem e o egress seria alto).
+ */
+const LOCAL_ONLY_EXT = new Set(["mp4"]);
+const LOCAL_ONLY_PREFIX = "modulos/";
+
+export function localOnlyMediaPath(path: string): boolean {
+  if (!path || path.includes("..") || path.startsWith("/")) return false;
+  if (!path.startsWith(LOCAL_ONLY_PREFIX)) return false;
+  const ext = path.split(".").pop()!.toLowerCase();
+  return LOCAL_ONLY_EXT.has(ext);
+}
+
+/**
  * Defesa em profundidade: o caminho RESOLVIDO no disco continua dentro de
  * mediaDir? (cobre encode duplo / normalização que escape o check textual)
  */
