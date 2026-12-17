@@ -65,7 +65,9 @@ describe("edits-validate › parseSlides", () => {
   });
 
   it("rejeita timeEnd <= time", () => {
-    const r = parseSlides(JSON.stringify([{ lyric: "x", time: 3, timeEnd: 3 }]));
+    const r = parseSlides(
+      JSON.stringify([{ lyric: "x", time: 3, timeEnd: 3 }]),
+    );
     expect(r.ok).toBe(false);
   });
 
@@ -76,7 +78,9 @@ describe("edits-validate › parseSlides", () => {
   });
 
   it("rejeita > 100 kB", () => {
-    const big = JSON.stringify([{ lyric: "x".repeat(MAX_EDIT_BYTES), time: 0 }]);
+    const big = JSON.stringify([
+      { lyric: "x".repeat(MAX_EDIT_BYTES), time: 0 },
+    ]);
     expect(parseSlides(big).ok).toBe(false);
   });
 });

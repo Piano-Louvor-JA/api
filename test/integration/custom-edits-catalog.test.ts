@@ -49,7 +49,7 @@ describe("custom edits — catálogo (fatia A)", () => {
     app.router.request(`/v1/custom${path}`, {
       method: init.method ?? "GET",
       headers: {
-        ...(label ? { authorization: `Bearer ${tok[label]}` } : {}),
+        ...(label ? { authorization: "Bearer " + tok[label] } : {}),
         ...(init.tenant ? { "x-tenant": init.tenant } : {}),
         "content-type": "application/json",
       },
@@ -153,7 +153,9 @@ describe("custom edits — catálogo (fatia A)", () => {
     const ids = [...p1.edits, ...p2.edits].map((e) => e.id);
     expect(new Set(ids).size).toBe(4);
     // filtro por música
-    const only = (await (await req(null, "/edits/public?musicId=30")).json()) as {
+    const only = (await (
+      await req(null, "/edits/public?musicId=30")
+    ).json()) as {
       edits: { musicId: number }[];
     };
     expect(only.edits.every((e) => e.musicId === 30)).toBe(true);
@@ -267,7 +269,9 @@ describe("custom edits — catálogo (fatia A)", () => {
     }[];
     expect(others.every((o) => o.status === "rejected")).toBe(true);
     expect(
-      others.every((o) => o.reason === "Outra correção equivalente foi escolhida"),
+      others.every(
+        (o) => o.reason === "Outra correção equivalente foi escolhida",
+      ),
     ).toBe(true);
     expect(others.every((o) => o.decided_by === id.gm)).toBe(true);
     // outras músicas intactas
@@ -346,7 +350,7 @@ describe("custom edits — catálogo (fatia A)", () => {
     expect(n[0].body).toContain("Musica Cheia");
     const pts = db
       .prepare(
-        `SELECT points, reason FROM contrib_points WHERE user_id = ? AND reason = 'edit_approved'`,
+        `SELECT points, reason FROM contrib_points WHERE user_id = ? AND reason = 'weekly_task'`,
       )
       .all(approvedAuthor.a) as { points: number }[];
     expect(pts).toHaveLength(1);
@@ -376,21 +380,23 @@ describe("custom edits — catálogo (fatia A)", () => {
 
   it("usuário congelado não ganha pontos, mas a decisão vale", async () => {
     const db = app.getDb();
-    db.prepare(`INSERT INTO point_freeze (user_id, reason) VALUES (?, 'teste')`).run(
-      id.a2,
-    );
+    db.prepare(
+      `INSERT INTO point_freeze (user_id, reason) VALUES (?, 'teste')`,
+    ).run(id.a2);
     const r = await publish("a2", {
       clientUuid: uuid("f1"),
       musicId: 2,
       lyrics: slides("cong"),
     });
     const eid = ((await r.json()) as { id: number }).id;
-    expect((await decide("gm", eid, { decision: "approved" })).status).toBe(200);
+    expect((await decide("gm", eid, { decision: "approved" })).status).toBe(
+      200,
+    );
     const pts = db
       .prepare(
-        `SELECT COUNT(*) AS n FROM contrib_points WHERE user_id = ? AND reason='edit_approved'`,
+        `SELECT COUNT(*) AS n FROM contrib_points WHERE user_id = ? AND reason='weekly_task' AND ref_id = ?`,
       )
-      .get(id.a2) as { n: number };
+      .get(id.a2, eid) as { n: number };
     expect(pts.n).toBe(0);
   });
 
@@ -423,7 +429,7 @@ describe("custom edits — catálogo (fatia A)", () => {
     app
       .getDb()
       .prepare(
-        `UPDATE custom_edits SET submitted_at_ms = submitted_at_ms - 90000000 WHERE author_user_id = ?`,
+        `UPDATE custom_edit_submissions SET submitted_at_ms = submitted_at_ms - 90000000 WHERE author_user_id = ?`,
       )
       .run(id.rl);
     expect((await send(8, 5)).status).toBe(201);
@@ -480,7 +486,12 @@ describe("custom edits — catálogo (fatia A)", () => {
         .get() as { m: number; l: number };
     const before = count();
     expect(
-      (await req("plain", `/edits/${eid}/promote`, { method: "POST", body: { promoted: true } })).status,
+      (
+        await req("plain", `/edits/${eid}/promote`, {
+          method: "POST",
+          body: { promoted: true },
+        })
+      ).status,
     ).toBe(403);
     const ok = await req("gm", `/edits/${eid}/promote`, {
       method: "POST",
@@ -500,13 +511,20 @@ describe("custom edits — catálogo (fatia A)", () => {
     expect(
       (
         db
-          .prepare(`SELECT promoted_to_catalog AS p FROM custom_edits WHERE id = ?`)
+          .prepare(
+            `SELECT promoted_to_catalog AS p FROM custom_edits WHERE id = ?`,
+          )
           .get(eid) as { p: number }
       ).p,
     ).toBe(0);
     // inexistente / cross-tenant → 404
     expect(
-      (await req("gm", "/edits/999999/promote", { method: "POST", body: { promoted: true } })).status,
+      (
+        await req("gm", "/edits/999999/promote", {
+          method: "POST",
+          body: { promoted: true },
+        })
+      ).status,
     ).toBe(404);
   });
 
@@ -542,12 +560,12 @@ describe("custom edits — catálogo (fatia A)", () => {
       edits: Record<string, unknown>[];
     };
     expect(Object.keys(mine.edits[0]).sort()).toEqual(
-      ["createdAt", "id", "musicId", "status"].concat(
-        "reason" in mine.edits[0] ? ["reason"] : [],
-      ).sort(),
+      ["createdAt", "id", "musicId", "status"]
+        .concat("reason" in mine.edits[0] ? ["reason"] : [])
+        .sort(),
     );
     const hist = await req(null, `/edits/${body.id}/history`);
-    expect(Object.keys(((await hist.json()) as object))).toEqual(["history"]);
+    expect(Object.keys((await hist.json()) as object)).toEqual(["history"]);
     expect((await req("plain", "/edits?status=published")).status).toBe(403);
     expect(
       (await decide("plain", body.id as number, { decision: "approved" }))
@@ -562,13 +580,17 @@ describe("custom edits — catálogo (fatia A)", () => {
       body: { clientUuid: uuid("t1"), musicId: 1, lyrics: slides("violino") },
     });
     expect(r.status).toBe(201);
-    const pub = (await (
-      await req(null, "/edits/public?limit=50")
-    ).json()) as { edits: { displayName: string }[] };
-    expect(pub.edits.some((e) => e.displayName === "Apelido vauthor")).toBe(false);
+    const pub = (await (await req(null, "/edits/public?limit=50")).json()) as {
+      edits: { displayName: string }[];
+    };
+    expect(pub.edits.some((e) => e.displayName === "Apelido vauthor")).toBe(
+      false,
+    );
     const vid = ((await r.json()) as { id: number }).id;
     // GM do piano não enxerga edit do violin
-    expect((await decide("gm", vid, { decision: "approved" })).status).toBe(404);
+    expect((await decide("gm", vid, { decision: "approved" })).status).toBe(
+      404,
+    );
     expect((await req(null, `/edits/${vid}/public`)).status).toBe(404);
   });
 });
