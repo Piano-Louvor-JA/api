@@ -350,9 +350,11 @@ describe("F5-1 reports + limiar", () => {
     db.prepare(
       `INSERT INTO collection_reports (collection_id, reporter_id, reason, status) VALUES (?, ?, 'legado', 'open')`,
     ).run(cid, rep.id);
-    const { initDb } = await import("../../src/db/connection.js");
+    const { initDb, getDb: liveDb } = await import(
+      "../../src/db/connection.js"
+    );
     initDb(); // reexecuta migrations (idempotência) — 048 absorve o legado
-    const c = db
+    const c = liveDb()
       .prepare(
         `SELECT status, hidden FROM moderation_cases WHERE target_type='collection' AND target_id = ?`,
       )
@@ -360,7 +362,7 @@ describe("F5-1 reports + limiar", () => {
     expect(c).toMatchObject({ status: "open", hidden: 1 });
     expect(await listIds()).not.toContain(cid);
     initDb();
-    const n = db
+    const n = liveDb()
       .prepare(
         `SELECT COUNT(*) c FROM content_reports WHERE target_id = ? AND target_type='collection'`,
       )

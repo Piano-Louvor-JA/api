@@ -220,10 +220,7 @@ customRoutes.openapi(listCollectionsRoute, (c) => {
       LEFT JOIN custom_users cu ON cu.id_user = cc.owner_id
       WHERE cc.tenant_id = ?
         AND ${user ? "(cc.visibility = 'public' OR cc.owner_id = ?)" : "cc.visibility = 'public'"}
-        AND NOT EXISTS (
-          SELECT 1 FROM collection_reports r
-          WHERE r.collection_id = cc.id_collection AND r.status = 'open'
-        )
+        AND ${user ? `(${visibleFilter("collection", "cc")} OR cc.owner_id = ?)` : visibleFilter("collection", "cc")}
         ${
           user
             ? `AND NOT EXISTS (
@@ -237,6 +234,7 @@ customRoutes.openapi(listCollectionsRoute, (c) => {
     if (user) params.push(user.id_user); // is_owner
     params.push(tenantId);
     if (user) params.push(user.id_user); // filtro de visibilidade
+    if (user) params.push(user.id_user); // dono vê a própria coletânea oculta/desativada (F5)
     if (user) params.push(user.id_user); // autores bloqueados (App Store 1.2)
 
     const collections = db
@@ -647,6 +645,8 @@ const listAllMusicsRoute = createRoute({
 customRoutes.openapi(listAllMusicsRoute, (c) => {
   try {
     const db = getDb();
+    const viewerId =
+      (c.get("user") as { id_user: number } | undefined)?.id_user ?? -1;
 
     const musics = db
       .prepare(
@@ -662,9 +662,11 @@ customRoutes.openapi(listAllMusicsRoute, (c) => {
          LEFT JOIN files f_inst ON cm.id_file_instrumental = f_inst.id_file
          LEFT JOIN files f_img ON cm.id_file_image = f_img.id_file
          WHERE cc.tenant_id = ?
+           AND (${visibleFilter("music", "cm")} AND ${visibleFilter("collection", "cc")}
+                OR cm.owner_id = ?)
          ORDER BY cm.name`,
       )
-      .all(c.get("tenantId")) as (MusicRow & {
+      .all(c.get("tenantId"), viewerId) as (MusicRow & {
       collection_name: string;
       audio_url: string | null;
       instrumental_url: string | null;
@@ -727,6 +729,8 @@ customRoutes.openapi(listMusicsRoute, (c) => {
     const { id } = c.req.valid("param");
     const db = getDb();
     const collectionId = parseInt(id, 10);
+    const viewerId =
+      (c.get("user") as { id_user: number } | undefined)?.id_user ?? -1;
     const exists = db
       .prepare(
         `SELECT 1 FROM custom_collections WHERE id_collection = ? AND tenant_id = ?`,
@@ -747,9 +751,10 @@ customRoutes.openapi(listMusicsRoute, (c) => {
          LEFT JOIN files f_inst ON cm.id_file_instrumental = f_inst.id_file
          LEFT JOIN files f_img ON cm.id_file_image = f_img.id_file
          WHERE cm.id_collection = ? AND cc.tenant_id = ?
+           AND (${visibleFilter("music", "cm")} OR cm.owner_id = ?)
          ORDER BY cm.name`,
       )
-      .all(collectionId, c.get("tenantId")) as MusicRow[];
+      .all(collectionId, c.get("tenantId"), viewerId) as MusicRow[];
 
     return c.json(
       {
@@ -2724,12 +2729,13 @@ customRoutes.openapi(reportCollectionRoute, (c) => {
   const user = c.get("user") as { id_user: number };
   const collectionId = Number(c.req.valid("param").id);
   const { reason } = c.req.valid("json");
+  const tenantId = c.get("tenantId");
 
   const exists = db
     .prepare(
       `SELECT 1 FROM custom_collections WHERE id_collection = ? AND tenant_id = ?`,
     )
-    .get(collectionId, c.get("tenantId"));
+    .get(collectionId, tenantId);
   if (!exists) {
     const anyTenant = db
       .prepare(`SELECT 1 FROM custom_collections WHERE id_collection = ?`)
@@ -2737,10 +2743,24 @@ customRoutes.openapi(reportCollectionRoute, (c) => {
     return c.json({ error: "Sem permissão" }, anyTenant ? 403 : 404);
   }
 
-  db.prepare(
-    `INSERT OR IGNORE INTO collection_reports (collection_id, reporter_id, reason) VALUES (?, ?, ?)`,
-  ).run(collectionId, user.id_user, reason);
-
+  // F5-1: rota legada delega ao service novo (categoria "outro"; sem idade
+  // mínima de conta para não quebrar app antigo). 1 report NÃO oculta mais.
+  try {
+    fileReport(db, {
+      tenantId,
+      reporterId: user.id_user,
+      targetType: "collection",
+      targetId: collectionId,
+      category: "outro",
+      reason,
+      legacy: true,
+    });
+  } catch (e) {
+    const { status, body } = moderationErrorResponse(e);
+    if (status === 403) return c.json({ error: "Sem permissão" }, 403);
+    if (status === 429) return c.json({ error: body.error }, 403);
+    throw e;
+  }
   return c.json({ ok: true }, 200);
 });
 
@@ -3096,6 +3116,8 @@ customRoutes.openapi(seasonalEventRoute, (c) => {
 });
 
 import { getActiveRoles } from "./community-roles.service.js";
+import { fileReport, visibleFilter } from "./moderation.service.js";
+import { moderationErrorResponse } from "./moderation.routes.js";
 import {
   appliedEdits,
   decideEdit,
@@ -3700,6 +3722,13 @@ import { registerAdminRoutes } from "./admin.routes.js";
 
 registerAdminRoutes(
   customRoutes as unknown as Parameters<typeof registerAdminRoutes>[0],
+);
+
+// F5 (SPEC-F5): reports, fila e parecer, gestão de conteúdo, strikes.
+import { registerModerationRoutes } from "./moderation.routes.js";
+
+registerModerationRoutes(
+  customRoutes as unknown as Parameters<typeof registerModerationRoutes>[0],
 );
 
 export { customRoutes };

@@ -59,6 +59,17 @@ export function deleteAccount(db: Database.Database, userId: number): void {
     db.prepare(
       `DELETE FROM collection_reports WHERE collection_id IN (${privateCollections})`,
     ).run(userId);
+    // F5: casos/reports/pareceres de alvos privados somem junto (sem alvo, sem caso).
+    const privCaseIds = `SELECT id FROM moderation_cases WHERE target_type = 'collection' AND target_id IN (${privateCollections})`;
+    db.prepare(
+      `DELETE FROM moderation_opinions WHERE case_id IN (${privCaseIds})`,
+    ).run(userId);
+    db.prepare(
+      `DELETE FROM content_reports WHERE case_id IN (${privCaseIds})`,
+    ).run(userId);
+    db.prepare(
+      `DELETE FROM moderation_cases WHERE target_type = 'collection' AND target_id IN (${privateCollections})`,
+    ).run(userId);
     db.prepare(
       `DELETE FROM collection_uses WHERE collection_id IN (${privateCollections})`,
     ).run(userId);
@@ -79,6 +90,14 @@ export function deleteAccount(db: Database.Database, userId: number): void {
     db.prepare(
       `UPDATE OR REPLACE collection_reports SET reporter_id = ? WHERE reporter_id = ?`,
     ).run(sentinel, userId);
+    // F5: reporter vira sentinela; texto livre apagado (retenção/LGPD). UNIQUE
+    // (target,reporter) pode colidir se a conta-sentinela já reportou o alvo.
+    db.prepare(
+      `UPDATE OR REPLACE content_reports SET reporter_id = ?, reason = NULL WHERE reporter_id = ?`,
+    ).run(sentinel, userId);
+    db.prepare(
+      `UPDATE moderation_opinions SET gm_user_id = ? WHERE gm_user_id = ?`,
+    ).run(sentinel, userId);
     db.prepare(
       `UPDATE custom_edits SET decided_by = ? WHERE decided_by = ?`,
     ).run(sentinel, userId);
@@ -87,6 +106,14 @@ export function deleteAccount(db: Database.Database, userId: number): void {
     ).run(sentinel, userId);
     db.prepare(
       `UPDATE official_promotions SET promoted_by_user_id = ? WHERE promoted_by_user_id = ?`,
+    ).run(sentinel, userId);
+
+    // F5: quem concedeu papel some do vínculo (a auditoria já guarda o ator).
+    db.prepare(
+      `UPDATE community_roles SET granted_by = NULL WHERE granted_by = ?`,
+    ).run(userId);
+    db.prepare(
+      `UPDATE content_reports SET decided_by = ? WHERE decided_by = ?`,
     ).run(sentinel, userId);
 
     // Dados pessoais.

@@ -56,7 +56,8 @@ describe("OpenAPI Docs", () => {
     // incremental + GET /sync/catalog-manifest) — OpenAPI regenerado → 67
     // PLAN editor-catalogo §3-A: +3 (GET /edits/public, GET /edits/:id/public,
     // POST /edits/:id/promote) → 70
-    expect(customOperations).toHaveLength(70);
+    // SPEC-F5 A1: +1 (POST /reports) → 71
+    expect(customOperations).toHaveLength(71);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),

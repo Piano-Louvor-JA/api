@@ -102,27 +102,36 @@ describe("Weekly tasks e moderação (F4/F5)", () => {
     expect(noAuth.status).toBe(401);
   });
 
-  it("F5: coletânea reportada desaparece do catálogo público", async () => {
-    const before = await app.router.request("/v1/custom/collections");
-    const beforeList = (await before.json()).data as Array<any>;
-    expect(beforeList.some((c) => c.id_collection === collectionId)).toBe(true);
+  it("F5 (comportamento novo): 1 report NÃO oculta; 3 reportantes distintos ocultam do catálogo público", async () => {
+    const list = async () =>
+      (
+        (await (await app.router.request("/v1/custom/collections")).json())
+          .data as Array<any>
+      ).map((c) => c.id_collection);
+    expect(await list()).toContain(collectionId);
 
-    const report = await app.router.request(
-      `/v1/custom/collections/${collectionId}/report`,
-      {
+    const post = (token: string) =>
+      app.router.request(`/v1/custom/collections/${collectionId}/report`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${tokenUser}`,
+          authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ reason: "Conteúdo impróprio para revisão" }),
-      },
-    );
-    expect(report.status).toBe(200);
+      });
+    expect((await post(tokenUser)).status).toBe(200);
+    // CoC §3.1: o 1º report só põe em avaliação — continua visível.
+    expect(await list()).toContain(collectionId);
 
-    const after = await app.router.request("/v1/custom/collections");
-    const afterList = (await after.json()).data as Array<any>;
-    expect(afterList.some((c) => c.id_collection === collectionId)).toBe(false);
+    for (const email of ["rep2@test.local", "rep3@test.local"]) {
+      const t = await register(
+        app.router,
+        email,
+        email.split("@")[0] as string,
+      );
+      expect((await post(t)).status).toBe(200);
+    }
+    expect(await list()).not.toContain(collectionId);
   });
 
   it("F5: report inexistente 404; sem auth 401; motivo curto 400", async () => {
