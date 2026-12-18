@@ -30,8 +30,7 @@ function toSeconds(v: unknown): number | null {
 }
 
 export type ParseResult =
-  | { ok: true; slides: Slide[] }
-  | { ok: false; error: "invalid slides" };
+  { ok: true; slides: Slide[] } | { ok: false; error: "invalid slides" };
 
 const INVALID: ParseResult = { ok: false, error: "invalid slides" };
 

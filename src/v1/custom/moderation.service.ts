@@ -9,11 +9,7 @@ import { actorLabel, auditEvent, hasRole } from "./community-roles.service.js";
 
 export type TargetType = "collection" | "music" | "edit";
 export type Category =
-  | "spam"
-  | "outro"
-  | "doutrina"
-  | "improprio"
-  | "copyright";
+  "spam" | "outro" | "doutrina" | "improprio" | "copyright";
 export const CATEGORIES: readonly Category[] = [
   "spam",
   "outro",

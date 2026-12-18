@@ -101,8 +101,8 @@ describe("F5-3 listagens admin expõem moderation_state", () => {
     const body = (await (await get("/v1/custom/admin/collections")).json()) as {
       data: { id_collection: number; moderation_state: string }[];
     };
-    expect(body.data.find((r) => r.id_collection === id)?.moderation_state).toBe(
-      "ativo",
-    );
+    expect(
+      body.data.find((r) => r.id_collection === id)?.moderation_state,
+    ).toBe("ativo");
   });
 });
