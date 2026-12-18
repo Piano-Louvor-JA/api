@@ -8,6 +8,7 @@ import { hashToken } from "../../src/v1/custom/auth.service.js";
 import { grantRole } from "../../src/v1/custom/community-roles.service.js";
 import {
   activePublishBlock,
+  decideStrike,
   issueStrike,
 } from "../../src/v1/custom/strikes.service.js";
 import { type SeededDb, setupSeededDb } from "../helpers/seeded-db.js";
@@ -38,7 +39,9 @@ describe("F5-4 strikes e recurso", () => {
     const token = `s-tok-${id}`;
     app
       .getDb()
-      .prepare(`INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`)
+      .prepare(
+        `INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`,
+      )
       .run(hashToken(token), id);
     return { id, token };
   };
@@ -90,12 +93,7 @@ describe("F5-4 strikes e recurso", () => {
       });
     return last;
   };
-  const call = (
-    method: string,
-    path: string,
-    token?: string,
-    body?: unknown,
-  ) =>
+  const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.router.request(`/v1/custom${path}`, {
       method,
       headers: {
@@ -282,6 +280,28 @@ describe("F5-4 strikes e recurso", () => {
     ).toBe(200);
   });
 
+  it("decideStrike (serviço) sem papel admin → 403 forbidden, strike intacto (defesa em profundidade)", () => {
+    const a = mkUser("svc-dec");
+    const gm = mkGm();
+    const s = strike(a.id, new Date(), 2);
+    for (const actorId of [gm.id, a.id]) {
+      expect(() =>
+        decideStrike(app.getDb(), {
+          tenantId: "piano",
+          strikeId: s.id,
+          actorId,
+          decision: "revogado",
+          note: "Tentativa sem papel de admin.",
+        }),
+      ).toThrow(expect.objectContaining({ status: 403, code: "forbidden" }));
+    }
+    const row = app
+      .getDb()
+      .prepare(`SELECT status FROM author_strikes WHERE id = ?`)
+      .get(s.id) as { status: string };
+    expect(row.status).not.toBe("revoked");
+  });
+
   // ── 6. AC-10: revogar ──
   it("admin revoga: strike zerado, publicação liberada, conteúdo reativado, autor notificado", async () => {
     const a = mkUser("rev");
@@ -298,7 +318,9 @@ describe("F5-4 strikes e recurso", () => {
     const s = strike(a.id, new Date(), 2);
     app
       .getDb()
-      .prepare(`UPDATE author_strikes SET target_type='collection', target_id=? WHERE id=?`)
+      .prepare(
+        `UPDATE author_strikes SET target_type='collection', target_id=? WHERE id=?`,
+      )
       .run(col, s.id);
     await call("POST", `/strikes/${s.id}/appeal`, a.token, {
       text: "Peço revisão: o conteúdo respeitava o código.",
@@ -319,7 +341,9 @@ describe("F5-4 strikes e recurso", () => {
     expect(st.status).toBe("revoked");
     const c = app
       .getDb()
-      .prepare(`SELECT moderation_state FROM custom_collections WHERE id_collection=?`)
+      .prepare(
+        `SELECT moderation_state FROM custom_collections WHERE id_collection=?`,
+      )
       .get(col) as { moderation_state: string };
     expect(c.moderation_state).toBe("ativo");
     const n = app
@@ -377,21 +401,36 @@ describe("F5-4 strikes e recurso", () => {
       ).c;
 
     const r1 = mkReport();
-    const one = await call("POST", `/moderation/reports/${r1}/bad-faith`, gm1.token, {
-      note: "Report claramente de má-fé contra o autor.",
-    });
+    const one = await call(
+      "POST",
+      `/moderation/reports/${r1}/bad-faith`,
+      gm1.token,
+      {
+        note: "Report claramente de má-fé contra o autor.",
+      },
+    );
     expect(one.status).toBe(202);
     expect(strikesOf(reporter.id)).toBe(0);
-    const two = await call("POST", `/moderation/reports/${r1}/bad-faith`, gm2.token, {
-      note: "Concordo: report de má-fé.",
-    });
+    const two = await call(
+      "POST",
+      `/moderation/reports/${r1}/bad-faith`,
+      gm2.token,
+      {
+        note: "Concordo: report de má-fé.",
+      },
+    );
     expect(two.status).toBe(200);
     expect(strikesOf(reporter.id)).toBe(1);
 
     const r2 = mkReport();
-    const adm1 = await call("POST", `/moderation/reports/${r2}/bad-faith`, adm.token, {
-      note: "Admin confirma má-fé reiterada.",
-    });
+    const adm1 = await call(
+      "POST",
+      `/moderation/reports/${r2}/bad-faith`,
+      adm.token,
+      {
+        note: "Admin confirma má-fé reiterada.",
+      },
+    );
     expect(adm1.status).toBe(200);
     expect(strikesOf(reporter.id)).toBe(2);
   });
@@ -410,7 +449,12 @@ describe("F5-4 strikes e recurso", () => {
     );
     const body = { note: "Report claramente de má-fé contra o autor." };
     await call("POST", `/moderation/reports/${rid}/bad-faith`, gm.token, body);
-    const again = await call("POST", `/moderation/reports/${rid}/bad-faith`, gm.token, body);
+    const again = await call(
+      "POST",
+      `/moderation/reports/${rid}/bad-faith`,
+      gm.token,
+      body,
+    );
     expect(again.status).toBe(202);
     expect(
       (

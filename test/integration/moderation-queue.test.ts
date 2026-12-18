@@ -420,6 +420,29 @@ describe("F5-2 fila e parecer", () => {
     expect(caseRow(k.caseId).status).toBe("removido");
   });
 
+  it("GM não registra parecer em caso escalado_admin (403 admin-only, sem opinião extra)", async () => {
+    const gm1 = mkGm();
+    const gm2 = mkGm();
+    const gm3 = mkGm();
+    const k = openCase("copyright");
+    await decide(gm1.token, k.caseId, "removido", { coc_item: "2.copyright" });
+    await decide(gm2.token, k.caseId, "mantido", { coc_item: "2.copyright" });
+    expect(caseRow(k.caseId).status).toBe("escalado_admin");
+    const r = await decide(gm3.token, k.caseId, "removido", {
+      coc_item: "2.copyright",
+    });
+    expect(r.status).toBe(403);
+    expect(((await r.json()) as { error?: string }).error).toBe("admin-only");
+    const n = (
+      app
+        .getDb()
+        .prepare(`SELECT COUNT(*) c FROM moderation_opinions WHERE case_id = ?`)
+        .get(k.caseId) as { c: number }
+    ).c;
+    expect(n).toBe(2);
+    expect(caseRow(k.caseId).status).toBe("escalado_admin");
+  });
+
   it("admin decide sozinho um grave", async () => {
     const adm = mkAdmin();
     const k = openCase("doutrina");
