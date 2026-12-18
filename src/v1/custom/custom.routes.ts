@@ -174,6 +174,9 @@ customRoutes.openapi = ((...args: Parameters<typeof customRoutes.openapi>) => {
 // via optionalAuth (leitura aceita anônimo) ou exige owner check na rota.
 customRoutes.use("*", optionalAuth);
 customRoutes.use("*", firebaseAuth);
+// F5-4: strike nível 2/3 bloqueia ESCRITA de publicação. Hono só aplica use() às rotas
+// registradas DEPOIS dele — por isso fica aqui, antes de qualquer rota.
+customRoutes.use("*", requirePublishAllowed as never);
 
 // ============================================
 // Collections
@@ -3127,7 +3130,10 @@ customRoutes.openapi(seasonalEventRoute, (c) => {
 
 import { getActiveRoles } from "./community-roles.service.js";
 import { fileReport, visibleFilter } from "./moderation.service.js";
-import { moderationErrorResponse } from "./moderation.routes.js";
+import {
+  moderationErrorResponse,
+  requirePublishAllowed,
+} from "./moderation.routes.js";
 import {
   appliedEdits,
   decideEdit,

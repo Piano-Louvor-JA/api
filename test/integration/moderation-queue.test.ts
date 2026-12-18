@@ -338,15 +338,23 @@ describe("F5-2 fila e parecer", () => {
     expect(r.status).toBe(200);
     expect(caseRow(k.caseId).status).toBe("removido");
     expect(collState(k.cid)).toBe("desativado");
+    // Remoção também emite strike (A4) → 2 notificações ao autor. Busca POR TIPO, não "a última".
     const n = app
       .getDb()
       .prepare(
-        `SELECT type, body FROM user_notifications WHERE user_id = ? ORDER BY id DESC`,
+        `SELECT type, body FROM user_notifications WHERE user_id = ? AND type = 'moderation_content_removed' ORDER BY id DESC`,
       )
       .get(k.owner) as { type: string; body: string };
     expect(n.type).toBe("moderation_content_removed");
     expect(n.body).toContain("2.spam");
     expect(n.body.toLowerCase()).toContain("recorr");
+    const strike = app
+      .getDb()
+      .prepare(
+        `SELECT 1 AS ok FROM user_notifications WHERE user_id = ? AND type = 'moderation_strike'`,
+      )
+      .get(k.owner);
+    expect(strike).toBeTruthy();
   });
 
   it("removido grave: 1º parecer → aguardando_segundo_parecer e continua oculto", async () => {

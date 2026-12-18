@@ -59,7 +59,10 @@ describe("OpenAPI Docs", () => {
     // SPEC-F5 A1: +1 (POST /reports) → 71
     // SPEC-F5 A2: +4 (GET /moderation/queue, /mine, /{id}; POST /{id}/decide) → 75
     // SPEC-F5 A3: +2 (POST /admin/content/moderation-state, GET /admin/content/audit) → 77
-    expect(customOperations).toHaveLength(77);
+    // SPEC-F5 A4: +5 (GET /strikes/mine; POST /strikes/{id}/appeal; GET /admin/strikes;
+    //   POST /admin/strikes/{id}/decide; POST /moderation/reports/{id}/bad-faith) → 82
+    // SPEC-F5 A5: +3 (GET /governance/overview; POST /governance/roles; GET /transparency/monthly) → 85
+    expect(customOperations).toHaveLength(85);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),

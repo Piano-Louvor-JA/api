@@ -5,6 +5,8 @@
  */
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { createRoute, z } from "@hono/zod-openapi";
+import type { Database } from "better-sqlite3";
+import type { MiddlewareHandler } from "hono";
 import { getDb } from "../../db/connection.js";
 import { requireAuth } from "./auth.middleware.js";
 import { requireCommunityRole } from "./community-roles.service.js";
@@ -23,6 +25,17 @@ import {
   myOpinions,
   setModerationState,
 } from "./moderation.service.js";
+import {
+  activePublishBlock,
+  appealStrike,
+  decideStrike,
+  flagBadFaith,
+  issueStrike,
+  listStrikes,
+  myStrikes,
+} from "./strikes.service.js";
+import { setRemovedHook } from "./moderation.service.js";
+import { monthlyTransparency, operateRole, overview } from "./governance.service.js";
 
 type Env = {
   Variables: {
@@ -52,6 +65,41 @@ export function moderationErrorResponse(e: unknown) {
   }
   throw e;
 }
+
+// ───────────────────────── Guard de publicação (RF-4.1/4.2) ─────────────────────────
+
+/** Escritas de publicação bloqueadas por strike nível 2 (7d) ou 3 (ban). Leitura/consumo NUNCA. */
+const PUBLISH_WRITE =
+  /^\/(collections(?!\/\d+\/(use|report|block-author))|musics|lyrics|files|edits)(\/|$)/;
+
+export function publishGuardResponse(
+  db: Database,
+  userId: number,
+  tenantId: string,
+) {
+  const b = activePublishBlock(db, userId, tenantId);
+  if (!b.blocked) return null;
+  return {
+    error: "publish-suspended",
+    until: b.until ?? null,
+    level: b.level,
+    appeal_url_hint: "minha-area/strikes",
+  };
+}
+
+/** Middleware global do router /v1/custom: barra só escritas de publicação de quem está suspenso. */
+export const requirePublishAllowed: MiddlewareHandler<{
+  Variables: { tenantId: string; user?: { id_user: number } };
+}> = async (c, next) => {
+  const m = c.req.method;
+  if (m === "GET" || m === "HEAD" || m === "OPTIONS") return next();
+  const user = c.get("user");
+  if (!user) return next();
+  const path = c.req.path.replace(/^\/v1\/custom/, "");
+  if (!PUBLISH_WRITE.test(path)) return next();
+  const body = publishGuardResponse(getDb(), user.id_user, c.get("tenantId"));
+  return body ? c.json(body, 403) : next();
+};
 
 export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
   const reportRoute = createRoute({
@@ -353,4 +401,265 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     }
     return c.json({ items: rows }, 200);
   });
+
+  // ───────────── A4: strikes, recurso e má-fé ─────────────
+  // Parecer "removido" → strike no autor (mesma transação do decideCase).
+  setRemovedHook((db, a) => {
+    const k = db
+      .prepare(`SELECT tenant_id, target_type, target_id FROM moderation_cases WHERE id = ?`)
+      .get(a.caseId) as
+      | { tenant_id: string; target_type: string; target_id: number }
+      | undefined;
+    issueStrike(db, {
+      tenantId: k?.tenant_id,
+      userId: a.authorId,
+      caseId: a.caseId,
+      cocItem: a.cocItem,
+      reason: `Conteúdo removido (Código de Conduta, item ${a.cocItem}). ${a.note}`,
+      targetType: k?.target_type ?? null,
+      targetId: k?.target_id ?? null,
+      now: a.now,
+    });
+  });
+
+  const strikesMineRoute = createRoute({
+    method: "get",
+    path: "/strikes/mine",
+    tags: ["custom"],
+    description: "Banner do autor (RF-4.5): só os strikes do próprio usuário + bloqueio vigente.",
+    middleware: [requireAuth] as const,
+    security: [{ bearerAuth: [] }],
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Strikes" },
+      401: err("Não autenticado"),
+    },
+  });
+  customRoutes.openapi(strikesMineRoute, (c) =>
+    c.json(myStrikes(getDb(), c.get("user").id_user, c.get("tenantId")), 200),
+  );
+
+  const appealRoute = createRoute({
+    method: "post",
+    path: "/strikes/{id}/appeal",
+    tags: ["custom"],
+    description: "Recurso do autor (3/dia). Strike alheio responde 404 (sem IDOR).",
+    middleware: [requireAuth] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({ id: z.coerce.number().int().positive() }),
+      body: {
+        content: { "application/json": { schema: z.object({ text: z.string() }) } },
+      },
+    },
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Recurso registrado" },
+      401: err("Não autenticado"),
+      404: err("Strike não encontrado"),
+      409: err("Já decidido"),
+      422: err("Texto curto"),
+      429: err("Limite diário de recursos"),
+    },
+  });
+  customRoutes.openapi(appealRoute, (c) => {
+    try {
+      const r = appealStrike(getDb(), {
+        tenantId: c.get("tenantId"),
+        strikeId: c.req.valid("param").id,
+        userId: c.get("user").id_user,
+        text: c.req.valid("json").text,
+      });
+      return c.json({ ok: true, id: r.id }, 200);
+    } catch (e) {
+      const { status, body: b } = asStatus(e);
+      return c.json(b, status as 404 | 409 | 422 | 429);
+    }
+  });
+
+  const listStrikesRoute = createRoute({
+    method: "get",
+    path: "/admin/strikes",
+    tags: ["custom"],
+    description: "Admin: fila de strikes/recursos (filtros level, status). Banimento vai ao Ezequias.",
+    middleware: [requireAuth, adminGuard] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      query: z.object({
+        level: z.coerce.number().int().min(1).max(3).optional(),
+        status: z.enum(["active", "appealed", "revoked", "upheld"]).optional(),
+      }),
+    },
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Strikes" },
+      401: err("Não autenticado"),
+      403: err("Somente admin"),
+    },
+  });
+  customRoutes.openapi(listStrikesRoute, (c) =>
+    c.json(
+      { items: listStrikes(getDb(), { tenantId: c.get("tenantId"), ...c.req.valid("query") }) },
+      200,
+    ),
+  );
+
+  const decideStrikeRoute = createRoute({
+    method: "post",
+    path: "/admin/strikes/{id}/decide",
+    tags: ["custom"],
+    description: "Admin decide o recurso: mantido | revogado (restaura conteúdo e zera o strike).",
+    middleware: [requireAuth, adminGuard] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({ id: z.coerce.number().int().positive() }),
+      body: {
+        content: {
+          "application/json": {
+            schema: z.object({ decision: z.enum(["mantido", "revogado"]), note: z.string() }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Decidido" },
+      401: err("Não autenticado"),
+      403: err("Somente admin"),
+      404: err("Strike não encontrado"),
+      409: err("Já decidido"),
+      422: err("Nota curta"),
+    },
+  });
+  customRoutes.openapi(decideStrikeRoute, (c) => {
+    const b = c.req.valid("json");
+    try {
+      const r = decideStrike(getDb(), {
+        tenantId: c.get("tenantId"),
+        strikeId: c.req.valid("param").id,
+        actorId: c.get("user").id_user,
+        decision: b.decision,
+        note: b.note,
+      });
+      return c.json({ ok: true, status: r.status }, 200);
+    } catch (e) {
+      const { status, body } = asStatus(e);
+      return c.json(body, status as 403 | 404 | 409 | 422);
+    }
+  });
+
+  const badFaithRoute = createRoute({
+    method: "post",
+    path: "/moderation/reports/{id}/bad-faith",
+    tags: ["custom"],
+    description:
+      "Má-fé do reportante (RF-4.4): admin sozinho ou 2 GMs distintos → strike no reportante. 1 GM = 202 pendente.",
+    middleware: [requireAuth, gmGuard] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({ id: z.coerce.number().int().positive() }),
+      body: { content: { "application/json": { schema: z.object({ note: z.string() }) } } },
+    },
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Efetivado" },
+      202: { content: { "application/json": { schema: json } }, description: "Aguardando o 2º GM" },
+      401: err("Não autenticado"),
+      403: err("Sem papel"),
+      404: err("Report não encontrado"),
+      409: err("Já decidido"),
+      422: err("Nota curta"),
+    },
+  });
+  customRoutes.openapi(badFaithRoute, (c) => {
+    try {
+      const r = flagBadFaith(getDb(), {
+        tenantId: c.get("tenantId"),
+        reportId: c.req.valid("param").id,
+        actorId: c.get("user").id_user,
+        note: c.req.valid("json").note,
+      });
+      return r.effective
+        ? c.json({ ok: true, effective: true }, 200)
+        : c.json({ ok: true, effective: false, pending: true }, 202);
+    } catch (e) {
+      const { status, body } = asStatus(e);
+      return c.json(body, status as 403 | 404 | 409 | 422);
+    }
+  });
+
+  // ───────────── A5: governança ─────────────
+  const overviewRoute = createRoute({
+    method: "get",
+    path: "/governance/overview",
+    tags: ["custom"],
+    description: "Admin: 12 cadeiras, carga por GM e alertas (fila >7d, quadro <7, GM inativo 30d).",
+    middleware: [requireAuth, adminGuard] as const,
+    security: [{ bearerAuth: [] }],
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Visão geral" },
+      401: err("Não autenticado"),
+      403: err("Somente admin"),
+    },
+  });
+  customRoutes.openapi(overviewRoute, (c) =>
+    c.json(overview(getDb(), c.get("tenantId")), 200),
+  );
+
+  const rolesRoute = createRoute({
+    method: "post",
+    path: "/governance/roles",
+    tags: ["custom"],
+    description:
+      "Admin: conceder/pausar/revogar/renovar GM (motivo ≥ 10, teto 12 → 409). Nunca concede admin.",
+    middleware: [requireAuth, adminGuard] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              email: z.string().email(),
+              role: z.enum(["gm", "admin"]),
+              action: z.enum(["grant", "pause", "revoke", "renew"]),
+              reason: z.string(),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Aplicado" },
+      401: err("Não autenticado"),
+      403: err("Somente admin"),
+      404: err("Usuário ou papel não encontrado"),
+      409: err("Teto de 12 GMs"),
+      422: err("Motivo curto ou papel não permitido"),
+    },
+  });
+  customRoutes.openapi(rolesRoute, (c) => {
+    const b = c.req.valid("json");
+    try {
+      const r = operateRole(getDb(), {
+        tenantId: c.get("tenantId"),
+        actorId: c.get("user").id_user,
+        email: b.email,
+        role: b.role,
+        action: b.action,
+        reason: b.reason,
+      });
+      return c.json({ ok: true, changed: r.changed }, 200);
+    } catch (e) {
+      const { status, body } = asStatus(e);
+      return c.json(body, status as 403 | 404 | 409 | 422);
+    }
+  });
+
+  const transparencyRoute = createRoute({
+    method: "get",
+    path: "/transparency/monthly",
+    tags: ["custom"],
+    description: "PÚBLICO: agregado mensal da moderação. Sem reportante, e-mail ou nome.",
+    responses: {
+      200: { content: { "application/json": { schema: json } }, description: "Agregado do mês" },
+    },
+  });
+  customRoutes.openapi(transparencyRoute, (c) =>
+    c.json(monthlyTransparency(getDb(), c.get("tenantId")), 200),
+  );
 }
