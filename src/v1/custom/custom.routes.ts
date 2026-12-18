@@ -3145,16 +3145,6 @@ customRoutes.openapi(seasonalEventRoute, (c) => {
 
 import { getActiveRoles } from "./community-roles.service.js";
 import {
-  canViewMusic,
-  fileReport,
-  isVisible,
-  visibleFilter,
-} from "./moderation.service.js";
-import {
-  moderationErrorResponse,
-  requirePublishAllowed,
-} from "./moderation.routes.js";
-import {
   appliedEdits,
   decideEdit,
   decodeCursor,
@@ -3167,6 +3157,16 @@ import {
   publishEdit,
   staleOf,
 } from "./edits.service.js";
+import {
+  moderationErrorResponse,
+  requirePublishAllowed,
+} from "./moderation.routes.js";
+import {
+  canViewMusic,
+  fileReport,
+  isVisible,
+  visibleFilter,
+} from "./moderation.service.js";
 
 // ── Editas da Comunidade (SPEC piano-community-edits v1.0) ──────────────────
 const editsPublishRoute = createRoute({

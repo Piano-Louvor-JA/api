@@ -11,6 +11,11 @@ import { getDb } from "../../db/connection.js";
 import { requireAuth } from "./auth.middleware.js";
 import { requireCommunityRole } from "./community-roles.service.js";
 import {
+  monthlyTransparency,
+  operateRole,
+  overview,
+} from "./governance.service.js";
+import {
   auditToCsv,
   CATEGORIES,
   type Category,
@@ -24,6 +29,7 @@ import {
   ModerationError,
   myOpinions,
   setModerationState,
+  setRemovedHook,
 } from "./moderation.service.js";
 import {
   activePublishBlock,
@@ -34,8 +40,6 @@ import {
   listStrikes,
   myStrikes,
 } from "./strikes.service.js";
-import { setRemovedHook } from "./moderation.service.js";
-import { monthlyTransparency, operateRole, overview } from "./governance.service.js";
 
 type Env = {
   Variables: {
@@ -406,7 +410,9 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
   // Parecer "removido" → strike no autor (mesma transação do decideCase).
   setRemovedHook((db, a) => {
     const k = db
-      .prepare(`SELECT tenant_id, target_type, target_id FROM moderation_cases WHERE id = ?`)
+      .prepare(
+        `SELECT tenant_id, target_type, target_id FROM moderation_cases WHERE id = ?`,
+      )
       .get(a.caseId) as
       | { tenant_id: string; target_type: string; target_id: number }
       | undefined;
@@ -426,11 +432,15 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     method: "get",
     path: "/strikes/mine",
     tags: ["custom"],
-    description: "Banner do autor (RF-4.5): só os strikes do próprio usuário + bloqueio vigente.",
+    description:
+      "Banner do autor (RF-4.5): só os strikes do próprio usuário + bloqueio vigente.",
     middleware: [requireAuth] as const,
     security: [{ bearerAuth: [] }],
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Strikes" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Strikes",
+      },
       401: err("Não autenticado"),
     },
   });
@@ -442,17 +452,23 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     method: "post",
     path: "/strikes/{id}/appeal",
     tags: ["custom"],
-    description: "Recurso do autor (3/dia). Strike alheio responde 404 (sem IDOR).",
+    description:
+      "Recurso do autor (3/dia). Strike alheio responde 404 (sem IDOR).",
     middleware: [requireAuth] as const,
     security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.coerce.number().int().positive() }),
       body: {
-        content: { "application/json": { schema: z.object({ text: z.string() }) } },
+        content: {
+          "application/json": { schema: z.object({ text: z.string() }) },
+        },
       },
     },
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Recurso registrado" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Recurso registrado",
+      },
       401: err("Não autenticado"),
       404: err("Strike não encontrado"),
       409: err("Já decidido"),
@@ -479,7 +495,8 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     method: "get",
     path: "/admin/strikes",
     tags: ["custom"],
-    description: "Admin: fila de strikes/recursos (filtros level, status). Banimento vai ao Ezequias.",
+    description:
+      "Admin: fila de strikes/recursos (filtros level, status). Banimento vai ao Ezequias.",
     middleware: [requireAuth, adminGuard] as const,
     security: [{ bearerAuth: [] }],
     request: {
@@ -489,14 +506,22 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
       }),
     },
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Strikes" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Strikes",
+      },
       401: err("Não autenticado"),
       403: err("Somente admin"),
     },
   });
   customRoutes.openapi(listStrikesRoute, (c) =>
     c.json(
-      { items: listStrikes(getDb(), { tenantId: c.get("tenantId"), ...c.req.valid("query") }) },
+      {
+        items: listStrikes(getDb(), {
+          tenantId: c.get("tenantId"),
+          ...c.req.valid("query"),
+        }),
+      },
       200,
     ),
   );
@@ -505,7 +530,8 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     method: "post",
     path: "/admin/strikes/{id}/decide",
     tags: ["custom"],
-    description: "Admin decide o recurso: mantido | revogado (restaura conteúdo e zera o strike).",
+    description:
+      "Admin decide o recurso: mantido | revogado (restaura conteúdo e zera o strike).",
     middleware: [requireAuth, adminGuard] as const,
     security: [{ bearerAuth: [] }],
     request: {
@@ -513,13 +539,19 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
       body: {
         content: {
           "application/json": {
-            schema: z.object({ decision: z.enum(["mantido", "revogado"]), note: z.string() }),
+            schema: z.object({
+              decision: z.enum(["mantido", "revogado"]),
+              note: z.string(),
+            }),
           },
         },
       },
     },
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Decidido" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Decidido",
+      },
       401: err("Não autenticado"),
       403: err("Somente admin"),
       404: err("Strike não encontrado"),
@@ -554,11 +586,21 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     security: [{ bearerAuth: [] }],
     request: {
       params: z.object({ id: z.coerce.number().int().positive() }),
-      body: { content: { "application/json": { schema: z.object({ note: z.string() }) } } },
+      body: {
+        content: {
+          "application/json": { schema: z.object({ note: z.string() }) },
+        },
+      },
     },
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Efetivado" },
-      202: { content: { "application/json": { schema: json } }, description: "Aguardando o 2º GM" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Efetivado",
+      },
+      202: {
+        content: { "application/json": { schema: json } },
+        description: "Aguardando o 2º GM",
+      },
       401: err("Não autenticado"),
       403: err("Sem papel"),
       404: err("Report não encontrado"),
@@ -588,11 +630,15 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     method: "get",
     path: "/governance/overview",
     tags: ["custom"],
-    description: "Admin: 12 cadeiras, carga por GM e alertas (fila >7d, quadro <7, GM inativo 30d).",
+    description:
+      "Admin: 12 cadeiras, carga por GM e alertas (fila >7d, quadro <7, GM inativo 30d).",
     middleware: [requireAuth, adminGuard] as const,
     security: [{ bearerAuth: [] }],
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Visão geral" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Visão geral",
+      },
       401: err("Não autenticado"),
       403: err("Somente admin"),
     },
@@ -624,7 +670,10 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
       },
     },
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Aplicado" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Aplicado",
+      },
       401: err("Não autenticado"),
       403: err("Somente admin"),
       404: err("Usuário ou papel não encontrado"),
@@ -654,9 +703,13 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
     method: "get",
     path: "/transparency/monthly",
     tags: ["custom"],
-    description: "PÚBLICO: agregado mensal da moderação. Sem reportante, e-mail ou nome.",
+    description:
+      "PÚBLICO: agregado mensal da moderação. Sem reportante, e-mail ou nome.",
     responses: {
-      200: { content: { "application/json": { schema: json } }, description: "Agregado do mês" },
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Agregado do mês",
+      },
     },
   });
   customRoutes.openapi(transparencyRoute, (c) =>

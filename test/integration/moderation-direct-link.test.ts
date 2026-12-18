@@ -32,7 +32,9 @@ describe("F5 D1 — link direto respeita moderação", () => {
     const token = `d1-tok-${id}`;
     app
       .getDb()
-      .prepare(`INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`)
+      .prepare(
+        `INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`,
+      )
       .run(hashToken(token), id);
     return { id, token };
   };
@@ -118,7 +120,9 @@ describe("F5 D1 — link direto respeita moderação", () => {
       expect((await get(`/musics/${bad}`)).status).toBe(404);
       expect((await get(`/musics/${bad}/lyrics`)).status).toBe(404);
       expect((await get(`/musics/${bad}`, owner.token)).status).toBe(200);
-      expect((await get(`/musics/${bad}/lyrics`, owner.token)).status).toBe(200);
+      expect((await get(`/musics/${bad}/lyrics`, owner.token)).status).toBe(
+        200,
+      );
       expect((await get(`/musics/${ok}`)).status).toBe(200);
       expect((await get(`/musics/${ok}/lyrics`)).status).toBe(200);
       const list = (await (await get(`/collections/${col}/musics`)).json()) as {

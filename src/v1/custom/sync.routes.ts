@@ -126,7 +126,9 @@ const syncRoute = createRoute({
       description: "Envelope de sincronização",
     },
     400: errorResponse("Payload inválido ou cursor `since` malformado"),
-    403: errorResponse("publish-suspended: strike nível 2/3 bloqueia a escrita"),
+    403: errorResponse(
+      "publish-suspended: strike nível 2/3 bloqueia a escrita",
+    ),
     500: errorResponse("Erro interno no sync"),
   },
 });

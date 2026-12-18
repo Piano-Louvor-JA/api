@@ -27,7 +27,9 @@ describe("F5-5 governança (API)", () => {
     const token = `g-tok-${id}`;
     app
       .getDb()
-      .prepare(`INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`)
+      .prepare(
+        `INSERT INTO custom_sessions (token_hash, id_user) VALUES (?, ?)`,
+      )
       .run(hashToken(token), id);
     return { id, token, email: `${label}-${seq}@g.local` };
   };
@@ -71,10 +73,19 @@ describe("F5-5 governança (API)", () => {
 
   it("overview só admin: gm → 403, anônimo → 401", async () => {
     const gm = mkUser("gm-ov");
-    grantRole(app.getDb(), { userId: gm.id, role: "gm", via: "nomination", actor: null });
-    expect((await call("GET", "/governance/overview", gm.token)).status).toBe(403);
+    grantRole(app.getDb(), {
+      userId: gm.id,
+      role: "gm",
+      via: "nomination",
+      actor: null,
+    });
+    expect((await call("GET", "/governance/overview", gm.token)).status).toBe(
+      403,
+    );
     expect((await call("GET", "/governance/overview")).status).toBe(401);
-    expect((await call("GET", "/governance/overview", admin.token)).status).toBe(200);
+    expect(
+      (await call("GET", "/governance/overview", admin.token)).status,
+    ).toBe(200);
   });
 
   it("overview mostra 12 cadeiras, ocupadas/vagas e carga por GM", async () => {
@@ -82,11 +93,21 @@ describe("F5-5 governança (API)", () => {
     const a = mkUser("gm-a");
     const b = mkUser("gm-b");
     for (const u of [a, b])
-      grantRole(app.getDb(), { userId: u.id, role: "gm", via: "nomination", actor: admin.id });
+      grantRole(app.getDb(), {
+        userId: u.id,
+        role: "gm",
+        via: "nomination",
+        actor: admin.id,
+      });
     const r = await call("GET", "/governance/overview", admin.token);
     const body = (await r.json()) as {
       seats: { total: number; occupied: number; vacant: number };
-      gms: { user_id: number; decided: number; overdue: number; divergence_rate: number | null }[];
+      gms: {
+        user_id: number;
+        decided: number;
+        overdue: number;
+        divergence_rate: number | null;
+      }[];
       alerts: { code: string }[];
     };
     expect(body.seats).toEqual({ total: 12, occupied: 2, vacant: 10 });
@@ -98,8 +119,15 @@ describe("F5-5 governança (API)", () => {
   it("alerta quadro<7: com poucos GMs ativos avisa", async () => {
     clearGms();
     const g = mkUser("gm-poucos");
-    grantRole(app.getDb(), { userId: g.id, role: "gm", via: "nomination", actor: admin.id });
-    const body = (await (await call("GET", "/governance/overview", admin.token)).json()) as {
+    grantRole(app.getDb(), {
+      userId: g.id,
+      role: "gm",
+      via: "nomination",
+      actor: admin.id,
+    });
+    const body = (await (
+      await call("GET", "/governance/overview", admin.token)
+    ).json()) as {
       alerts: { code: string }[];
     };
     expect(body.alerts.map((a) => a.code)).toContain("board_below_minimum");
@@ -114,7 +142,9 @@ describe("F5-5 governança (API)", () => {
          VALUES ('piano', 'collection', 888001, 'leve', 'open', 0, ?, ?)`,
       )
       .run(old, new Date(Date.now() - 2 * 86_400_000).toISOString());
-    const body = (await (await call("GET", "/governance/overview", admin.token)).json()) as {
+    const body = (await (
+      await call("GET", "/governance/overview", admin.token)
+    ).json()) as {
       alerts: { code: string }[];
     };
     expect(body.alerts.map((a) => a.code)).toContain("queue_overdue");
@@ -151,7 +181,12 @@ describe("F5-5 governança (API)", () => {
     clearGms();
     for (let i = 0; i < 12; i++) {
       const u = mkUser(`gm-full-${i}`);
-      grantRole(app.getDb(), { userId: u.id, role: "gm", via: "nomination", actor: admin.id });
+      grantRole(app.getDb(), {
+        userId: u.id,
+        role: "gm",
+        via: "nomination",
+        actor: admin.id,
+      });
     }
     const extra = mkUser("gm-13");
     const r = await call("POST", "/governance/roles", admin.token, {
@@ -177,7 +212,12 @@ describe("F5-5 governança (API)", () => {
   it("pausar, renovar e revogar; revogação tira o poder no PRÓXIMO request (sem cache)", async () => {
     clearGms();
     const g = mkUser("gm-life");
-    grantRole(app.getDb(), { userId: g.id, role: "gm", via: "nomination", actor: admin.id });
+    grantRole(app.getDb(), {
+      userId: g.id,
+      role: "gm",
+      via: "nomination",
+      actor: admin.id,
+    });
     expect((await call("GET", "/moderation/queue", g.token)).status).toBe(200);
 
     const act = (action: string) =>
@@ -197,7 +237,12 @@ describe("F5-5 governança (API)", () => {
 
   it("GM não opera a governança (403)", async () => {
     const g = mkUser("gm-sem-poder");
-    grantRole(app.getDb(), { userId: g.id, role: "gm", via: "nomination", actor: admin.id });
+    grantRole(app.getDb(), {
+      userId: g.id,
+      role: "gm",
+      via: "nomination",
+      actor: admin.id,
+    });
     const r = await call("POST", "/governance/roles", g.token, {
       email: g.email,
       role: "gm",

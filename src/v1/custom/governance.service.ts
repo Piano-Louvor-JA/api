@@ -30,7 +30,11 @@ const ACTION_TEXT: Record<RoleAction, string> = {
   renew: "Seu mandato de Game Master foi renovado.",
 };
 
-export function overview(db: Database, tenantId: string = TENANT, now: Date = new Date()) {
+export function overview(
+  db: Database,
+  tenantId: string = TENANT,
+  now: Date = new Date(),
+) {
   const gms = db
     .prepare(
       `SELECT r.user_id, u.display_name, r.status, r.term_start, r.term_end, r.granted_via,
@@ -76,7 +80,10 @@ export function overview(db: Database, tenantId: string = TENANT, now: Date = ne
   const cutoff = new Date(now.getTime() - INACTIVE_DAYS * DAY_MS).toISOString();
   const alerts: { code: string; detail?: unknown }[] = [];
   if (active.length < MIN_ACTIVE_GMS)
-    alerts.push({ code: "board_below_minimum", detail: { active: active.length, minimum: MIN_ACTIVE_GMS } });
+    alerts.push({
+      code: "board_below_minimum",
+      detail: { active: active.length, minimum: MIN_ACTIVE_GMS },
+    });
   if (overdue > 0) alerts.push({ code: "queue_overdue", detail: { overdue } });
   for (const g of active) {
     if ((g.last_activity ?? g.term_start) < cutoff)
@@ -125,19 +132,29 @@ export function operateRole(
     if (!hasRole(db, input.actorId, tenantId, "admin"))
       throw new ModerationError(403, "forbidden");
     const u = db
-      .prepare(`SELECT id_user FROM custom_users WHERE lower(email) = lower(?) AND tenant_id = ?`)
+      .prepare(
+        `SELECT id_user FROM custom_users WHERE lower(email) = lower(?) AND tenant_id = ?`,
+      )
       .get(input.email.trim(), tenantId) as { id_user: number } | undefined;
     if (!u) throw new ModerationError(404, "user-not-found");
 
-    const base = { userId: u.id_user, role: "gm" as const, actor: input.actorId, reason: input.reason, tenantId };
+    const base = {
+      userId: u.id_user,
+      role: "gm" as const,
+      actor: input.actorId,
+      reason: input.reason,
+      tenantId,
+    };
     let res = { changed: true };
     try {
-      if (input.action === "grant") res = grantRole(db, { ...base, via: "nomination" });
+      if (input.action === "grant")
+        res = grantRole(db, { ...base, via: "nomination" });
       else if (input.action === "pause") res = pauseRole(db, base);
       else if (input.action === "revoke") res = revokeRole(db, base);
       else renewRole(db, base);
     } catch (e) {
-      if (e instanceof RoleLimitError) throw new ModerationError(409, "seat-limit");
+      if (e instanceof RoleLimitError)
+        throw new ModerationError(409, "seat-limit");
       if (e instanceof Error && /inexistente|revogado/.test(e.message))
         throw new ModerationError(404, "role-not-found");
       throw e;
@@ -161,12 +178,21 @@ export function monthlyTransparency(
 ) {
   const month = now.toISOString().slice(0, 7);
   const like = `${month}%`;
-  const c = (sql: string) => (db.prepare(sql).get(tenantId, like) as { c: number }).c;
+  const c = (sql: string) =>
+    (db.prepare(sql).get(tenantId, like) as { c: number }).c;
   return {
     month,
-    reports_total: c(`SELECT COUNT(*) c FROM content_reports WHERE tenant_id = ? AND created_at LIKE ?`),
-    kept: c(`SELECT COUNT(*) c FROM moderation_cases WHERE tenant_id = ? AND status = 'mantido' AND decided_at LIKE ?`),
-    removed: c(`SELECT COUNT(*) c FROM moderation_cases WHERE tenant_id = ? AND status = 'removido' AND decided_at LIKE ?`),
-    appeals: c(`SELECT COUNT(*) c FROM strike_appeals WHERE tenant_id = ? AND created_at LIKE ?`),
+    reports_total: c(
+      `SELECT COUNT(*) c FROM content_reports WHERE tenant_id = ? AND created_at LIKE ?`,
+    ),
+    kept: c(
+      `SELECT COUNT(*) c FROM moderation_cases WHERE tenant_id = ? AND status = 'mantido' AND decided_at LIKE ?`,
+    ),
+    removed: c(
+      `SELECT COUNT(*) c FROM moderation_cases WHERE tenant_id = ? AND status = 'removido' AND decided_at LIKE ?`,
+    ),
+    appeals: c(
+      `SELECT COUNT(*) c FROM strike_appeals WHERE tenant_id = ? AND created_at LIKE ?`,
+    ),
   };
 }

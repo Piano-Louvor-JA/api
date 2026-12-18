@@ -6,7 +6,7 @@
  * Ban mantém LEITURA/consumo (AC-9). Tudo que decide estado roda em UMA transação.
  */
 import type { Database } from "better-sqlite3";
-import { auditEvent, actorLabel, hasRole } from "./community-roles.service.js";
+import { actorLabel, auditEvent, hasRole } from "./community-roles.service.js";
 import { ModerationError } from "./moderation.service.js";
 
 const DAY_MS = 86_400_000;
@@ -95,7 +95,9 @@ export function issueStrike(db: Database, i: IssueStrikeInput): StrikeRow {
       | 2
       | 3;
     const expires =
-      level === 2 ? iso(new Date(now.getTime() + SUSPENSION_DAYS * DAY_MS)) : null;
+      level === 2
+        ? iso(new Date(now.getTime() + SUSPENSION_DAYS * DAY_MS))
+        : null;
     const info = db
       .prepare(
         `INSERT INTO author_strikes
@@ -226,13 +228,16 @@ export function appealStrike(
         )
         .get(input.userId, iso(since)) as { c: number }
     ).c;
-    if (used >= APPEALS_PER_DAY) throw new ModerationError(429, "appeal-rate-limit");
+    if (used >= APPEALS_PER_DAY)
+      throw new ModerationError(429, "appeal-rate-limit");
     const info = db
       .prepare(
         `INSERT INTO strike_appeals (tenant_id, strike_id, user_id, text, created_at) VALUES (?, ?, ?, ?, ?)`,
       )
       .run(tenantId, s.id, input.userId, input.text.trim(), iso(now));
-    db.prepare(`UPDATE author_strikes SET status = 'appealed' WHERE id = ?`).run(s.id);
+    db.prepare(
+      `UPDATE author_strikes SET status = 'appealed' WHERE id = ?`,
+    ).run(s.id);
     auditEvent(db, {
       tenantId,
       actor: actorLabel(input.userId),
@@ -295,7 +300,8 @@ export function decideStrike(
     if (s.status === "revoked" || s.status === "upheld")
       throw new ModerationError(409, "already-decided");
 
-    const status: StrikeStatus = input.decision === "revogado" ? "revoked" : "upheld";
+    const status: StrikeStatus =
+      input.decision === "revogado" ? "revoked" : "upheld";
     db.prepare(
       `UPDATE author_strikes SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?`,
     ).run(status, input.actorId, iso(now), input.note, s.id);
@@ -321,7 +327,9 @@ export function decideStrike(
       db,
       s.user_id,
       "moderation_appeal_decided",
-      status === "revoked" ? "Seu recurso foi aceito" : "Seu recurso foi analisado",
+      status === "revoked"
+        ? "Seu recurso foi aceito"
+        : "Seu recurso foi analisado",
       status === "revoked"
         ? `Revogamos o strike e liberamos a publicação. ${input.note}`
         : `Mantivemos a decisão. ${input.note}`,
@@ -363,17 +371,26 @@ export function flagBadFaith(
         `SELECT id, reporter_id, status, target_type, target_id FROM content_reports WHERE id = ? AND tenant_id = ?`,
       )
       .get(input.reportId, tenantId) as
-      | { id: number; reporter_id: number; status: string; target_type: string; target_id: number }
+      | {
+          id: number;
+          reporter_id: number;
+          status: string;
+          target_type: string;
+          target_id: number;
+        }
       | undefined;
     if (!rep) throw new ModerationError(404, "not-found");
-    if (rep.status === "ma_fe") throw new ModerationError(409, "already-decided");
+    if (rep.status === "ma_fe")
+      throw new ModerationError(409, "already-decided");
 
     db.prepare(
       `INSERT OR IGNORE INTO bad_faith_flags (tenant_id, report_id, flagged_by, note, created_at) VALUES (?, ?, ?, ?, ?)`,
     ).run(tenantId, rep.id, input.actorId, input.note, iso(now));
     const distinct = (
       db
-        .prepare(`SELECT COUNT(DISTINCT flagged_by) c FROM bad_faith_flags WHERE report_id = ?`)
+        .prepare(
+          `SELECT COUNT(DISTINCT flagged_by) c FROM bad_faith_flags WHERE report_id = ?`,
+        )
         .get(rep.id) as { c: number }
     ).c;
     if (!isAdmin && distinct < 2) return { effective: false };

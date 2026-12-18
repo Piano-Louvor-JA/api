@@ -312,7 +312,9 @@ export function isVisible(
   const table = type === "collection" ? "custom_collections" : "custom_musics";
   const pk = type === "collection" ? "id_collection" : "id_music";
   return !!db
-    .prepare(`SELECT 1 FROM ${table} t WHERE t.${pk} = ? AND ${visibleFilter(type, "t")}`)
+    .prepare(
+      `SELECT 1 FROM ${table} t WHERE t.${pk} = ? AND ${visibleFilter(type, "t")}`,
+    )
     .get(id);
 }
 
@@ -336,9 +338,14 @@ export function canViewMusic(
     | { m_owner: number | null; col: number; c_owner: number | null }
     | undefined;
   if (!row) return false;
-  if (viewerId !== undefined && (row.m_owner === viewerId || row.c_owner === viewerId))
+  if (
+    viewerId !== undefined &&
+    (row.m_owner === viewerId || row.c_owner === viewerId)
+  )
     return true;
-  return isVisible(db, "music", musicId) && isVisible(db, "collection", row.col);
+  return (
+    isVisible(db, "music", musicId) && isVisible(db, "collection", row.col)
+  );
 }
 
 // ───────────────────────── A2: fila, detalhe, parecer ─────────────────────────
