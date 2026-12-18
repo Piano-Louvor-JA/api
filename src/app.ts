@@ -3,6 +3,7 @@ import { createNodeWebSocket } from "@hono/node-ws";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { apiReference } from "@scalar/hono-api-reference";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { getDbStats } from "./db/connection.js";
 import { receiverIdentityScript } from "./lib/receiverIdentity.js";
@@ -203,6 +204,15 @@ export function createApp() {
 
   // RF-02: error handler global — nunca vaza stack/erro cru do SQLite
   app.onError((err, c) => {
+    // 4xx lançado de propósito (ex.: JSON malformado no validator) é erro do
+    // CLIENTE: preserva o status. Só 5xx/inesperado vira 500 genérico + telemetria.
+    if (
+      err instanceof HTTPException &&
+      err.status >= 400 &&
+      err.status < 500
+    ) {
+      return c.json({ error: err.message }, err.status);
+    }
     console.error("[piano-api] unhandled error:", err.message);
     reportError(err, {
       route: c.req.routePath || "unmatched",
