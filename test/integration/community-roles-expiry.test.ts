@@ -189,6 +189,30 @@ describe("F5 D2 — mandato vencido pausa sozinho", () => {
     }
   });
 
+  it("job diário também roda a retenção LGPD (purge) de casos decididos há +24m", () => {
+    reset();
+    const db = app.getDb();
+    const rep = mkUser("ret-rep").id;
+    const kase = Number(
+      db
+        .prepare(
+          `INSERT INTO moderation_cases (tenant_id, target_type, target_id, status, opened_at, due_at, decided_at)
+           VALUES ('piano','collection', 777001, 'mantido', '2019-12-01T00:00:00.000Z', '2019-12-08T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
+        )
+        .run().lastInsertRowid,
+    );
+    db.prepare(
+      `INSERT INTO content_reports (tenant_id, case_id, target_type, target_id, reporter_id, category, reason, status, created_at)
+       VALUES ('piano', ?, 'collection', 777001, ?, 'outro', 'texto livre antigo', 'mantido', '2020-01-01T00:00:00.000Z')`,
+    ).run(kase, rep);
+    const stop = startRoleExpiryJob(() => db);
+    stop();
+    const r = db
+      .prepare(`SELECT reason FROM content_reports WHERE case_id = ?`)
+      .get(kase) as { reason: string | null };
+    expect(r.reason).toBeNull();
+  });
+
   it("job: erro na varredura não derruba (não-fatal)", () => {
     vi.useFakeTimers();
     const err = vi.spyOn(console, "error").mockImplementation(() => {});

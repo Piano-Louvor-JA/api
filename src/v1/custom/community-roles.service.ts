@@ -4,6 +4,7 @@
  */
 import type { Database } from "better-sqlite3";
 import type { MiddlewareHandler } from "hono";
+import { purgeModerationRetention } from "./moderation-retention.service.js";
 
 export const MAX_ACTIVE_GMS = 12;
 export type CommunityRole = "admin" | "gm";
@@ -324,7 +325,8 @@ export function expireTerms(db: Database, now: Date = new Date()): number {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * D2/AC-11: varredura diária de mandatos vencidos (+1 no boot). Não-fatal.
+ * D2/AC-11: varredura diária de mandatos vencidos (+1 no boot) + purga de retenção
+ * LGPD da moderação (R3). Não-fatal.
  * Complementa a expiração preguiçosa (getActiveRoles/grantRole). Retorna stop().
  */
 export function startRoleExpiryJob(getDb: () => Database): () => void {
@@ -332,6 +334,8 @@ export function startRoleExpiryJob(getDb: () => Database): () => void {
     try {
       const n = expireTerms(getDb());
       if (n > 0) console.log(`[roles] mandatos vencidos pausados: ${n}`);
+      const p = purgeModerationRetention(getDb()).cases; // LGPD: retenção 24m (R3)
+      if (p > 0) console.log(`[roles] casos anonimizados por retenção: ${p}`);
     } catch (e) {
       console.error("[roles] varredura de mandatos falhou (não-fatal):", e);
     }
