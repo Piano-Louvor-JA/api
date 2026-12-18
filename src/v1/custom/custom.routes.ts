@@ -420,10 +420,10 @@ customRoutes.openapi(getCollectionRoute, (c) => {
       return c.json({ error: "Coletânea não encontrada" }, 404);
     }
 
-    // F5-3: desativada pela moderação some do público; só o dono ainda a vê (com selo/motivo)
+    // F5-3/D1: desativada OU oculta por report some do público; só o dono ainda a vê
     if (
-      collection.moderation_state === "desativado" &&
-      (!user || collection.owner_id !== user.id_user)
+      (!user || collection.owner_id !== user.id_user) &&
+      !isVisible(db, "collection", collection.id_collection)
     ) {
       return c.json({ error: "Coletânea não encontrada" }, 404);
     }
@@ -746,10 +746,19 @@ customRoutes.openapi(listMusicsRoute, (c) => {
       (c.get("user") as { id_user: number } | undefined)?.id_user ?? -1;
     const exists = db
       .prepare(
-        `SELECT 1 FROM custom_collections WHERE id_collection = ? AND tenant_id = ?`,
+        `SELECT owner_id FROM custom_collections WHERE id_collection = ? AND tenant_id = ?`,
       )
-      .get(collectionId, c.get("tenantId"));
+      .get(collectionId, c.get("tenantId")) as
+      | { owner_id: number | null }
+      | undefined;
     if (!exists) return c.json({ error: "Coletânea não encontrada" }, 404);
+    // D1: coletânea oculta/desativada ⇒ 404 p/ público; dono continua vendo
+    if (
+      exists.owner_id !== viewerId &&
+      !isVisible(db, "collection", collectionId)
+    ) {
+      return c.json({ error: "Coletânea não encontrada" }, 404);
+    }
 
     const musics = db
       .prepare(
@@ -1102,6 +1111,7 @@ customRoutes.openapi(getMusicRoute, (c) => {
   try {
     const { id } = c.req.valid("param");
     const db = getDb();
+    const user = c.get("user") as { id_user: number } | undefined;
 
     const music = db
       .prepare(
@@ -1127,6 +1137,9 @@ customRoutes.openapi(getMusicRoute, (c) => {
       | undefined;
 
     if (!music) {
+      return c.json({ error: "Música não encontrada" }, 404);
+    }
+    if (!canViewMusic(db, music.id_music, user?.id_user)) {
       return c.json({ error: "Música não encontrada" }, 404);
     }
 
@@ -1408,6 +1421,7 @@ customRoutes.openapi(listLyricsRoute, (c) => {
   try {
     const { id } = c.req.valid("param");
     const db = getDb();
+    const user = c.get("user") as { id_user: number } | undefined;
 
     const lyrics = db
       .prepare(
@@ -1435,7 +1449,8 @@ customRoutes.openapi(listLyricsRoute, (c) => {
       )
       .get(parseInt(id, 10), c.get("tenantId"));
 
-    if (!music) return c.json({ error: "Música não encontrada" }, 404);
+    if (!music || !canViewMusic(db, parseInt(id, 10), user?.id_user))
+      return c.json({ error: "Música não encontrada" }, 404);
 
     return c.json({ data: lyrics }, 200);
   } catch (error) {
@@ -3129,7 +3144,12 @@ customRoutes.openapi(seasonalEventRoute, (c) => {
 });
 
 import { getActiveRoles } from "./community-roles.service.js";
-import { fileReport, visibleFilter } from "./moderation.service.js";
+import {
+  canViewMusic,
+  fileReport,
+  isVisible,
+  visibleFilter,
+} from "./moderation.service.js";
 import {
   moderationErrorResponse,
   requirePublishAllowed,

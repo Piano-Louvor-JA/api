@@ -303,6 +303,44 @@ export function visibleFilter(
   ))`;
 }
 
+/** D1: alvo visível ao público (não oculto por report nem desativado). */
+export function isVisible(
+  db: Database,
+  type: "collection" | "music",
+  id: number,
+): boolean {
+  const table = type === "collection" ? "custom_collections" : "custom_musics";
+  const pk = type === "collection" ? "id_collection" : "id_music";
+  return !!db
+    .prepare(`SELECT 1 FROM ${table} t WHERE t.${pk} = ? AND ${visibleFilter(type, "t")}`)
+    .get(id);
+}
+
+/**
+ * D1: viewer pode ler a música (detalhe/letras)? Dono da música ou da coletânea
+ * sempre; demais só se música E coletânea estão visíveis.
+ */
+export function canViewMusic(
+  db: Database,
+  musicId: number,
+  viewerId: number | undefined,
+): boolean {
+  const row = db
+    .prepare(
+      `SELECT cm.owner_id AS m_owner, cm.id_collection AS col, cc.owner_id AS c_owner
+       FROM custom_musics cm
+       JOIN custom_collections cc ON cc.id_collection = cm.id_collection
+       WHERE cm.id_music = ?`,
+    )
+    .get(musicId) as
+    | { m_owner: number | null; col: number; c_owner: number | null }
+    | undefined;
+  if (!row) return false;
+  if (viewerId !== undefined && (row.m_owner === viewerId || row.c_owner === viewerId))
+    return true;
+  return isVisible(db, "music", musicId) && isVisible(db, "collection", row.col);
+}
+
 // ───────────────────────── A2: fila, detalhe, parecer ─────────────────────────
 
 export const MIN_NOTE = 20;
