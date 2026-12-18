@@ -77,6 +77,8 @@ type CollectionRow = {
   owner_id: number | null;
   author_name: string | null;
   visibility: "public" | "private";
+  // F5-3: estado de moderação (migration 049); NULL/'ativo' = visível
+  moderation_state?: "ativo" | "desativado" | null;
   client_uuid: string | null;
   deleted_at: number | null;
   updated_at_ms: number | null;
@@ -410,6 +412,14 @@ customRoutes.openapi(getCollectionRoute, (c) => {
     // api#82: privada só o dono acessa (404, não 403 — não revela existência)
     if (
       collection.visibility === "private" &&
+      (!user || collection.owner_id !== user.id_user)
+    ) {
+      return c.json({ error: "Coletânea não encontrada" }, 404);
+    }
+
+    // F5-3: desativada pela moderação some do público; só o dono ainda a vê (com selo/motivo)
+    if (
+      collection.moderation_state === "desativado" &&
       (!user || collection.owner_id !== user.id_user)
     ) {
       return c.json({ error: "Coletânea não encontrada" }, 404);

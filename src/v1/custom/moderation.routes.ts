@@ -9,9 +9,11 @@ import { getDb } from "../../db/connection.js";
 import { requireAuth } from "./auth.middleware.js";
 import { requireCommunityRole } from "./community-roles.service.js";
 import {
+  auditToCsv,
   CATEGORIES,
   type Category,
   caseDetail,
+  contentAudit,
   decideCase,
   fileReport,
   getCase,
@@ -19,6 +21,7 @@ import {
   listQueue,
   ModerationError,
   myOpinions,
+  setModerationState,
 } from "./moderation.service.js";
 
 type Env = {
@@ -258,5 +261,96 @@ export function registerModerationRoutes(customRoutes: OpenAPIHono<Env>): void {
       const { status, body: b } = asStatus(e);
       return c.json(b, status as 403 | 404 | 409 | 422);
     }
+  });
+
+  // ───────────── A3: gestão de conteúdo (somente admin; gm → 403) ─────────────
+  const adminGuard = requireCommunityRole(getDb, "admin");
+  const stateRoute = createRoute({
+    method: "post",
+    path: "/admin/content/moderation-state",
+    tags: ["custom"],
+    description:
+      "Admin: ativa/desativa coletâneas e músicas (lote ≤ 50, motivo ≥ 10). GM só via parecer.",
+    middleware: [requireAuth, adminGuard] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: {
+        content: {
+          "application/json": {
+            schema: z.object({
+              items: z.array(
+                z.object({
+                  type: z.enum(["collection", "music"]),
+                  id: z.number().int().positive(),
+                }),
+              ),
+              state: z.enum(["ativo", "desativado"]),
+              reason: z.string(),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        content: {
+          "application/json": {
+            schema: z.object({ ok: z.boolean(), updated: z.number() }),
+          },
+        },
+        description: "Estado atualizado",
+      },
+      401: err("Não autenticado"),
+      403: err("Somente admin"),
+      404: err("Item não encontrado (lote revertido)"),
+      422: err("Lote ou motivo inválido"),
+    },
+  });
+  customRoutes.openapi(stateRoute, (c) => {
+    const body = c.req.valid("json");
+    try {
+      const updated = setModerationState(getDb(), {
+        tenantId: c.get("tenantId"),
+        actorId: c.get("user").id_user,
+        items: body.items,
+        state: body.state,
+        reason: body.reason,
+      });
+      return c.json({ ok: true, updated }, 200);
+    } catch (e) {
+      const { status, body: b } = asStatus(e);
+      return c.json(b, status as 404 | 422);
+    }
+  });
+
+  const auditRoute = createRoute({
+    method: "get",
+    path: "/admin/content/audit",
+    tags: ["custom"],
+    description:
+      "Admin: auditoria de moderação (JSON ou CSV com ?format=csv). Sem PII de reportante.",
+    middleware: [requireAuth, adminGuard] as const,
+    security: [{ bearerAuth: [] }],
+    request: {
+      query: z.object({ format: z.enum(["json", "csv"]).optional() }),
+    },
+    responses: {
+      200: {
+        content: { "application/json": { schema: json } },
+        description: "Auditoria",
+      },
+      401: err("Não autenticado"),
+      403: err("Somente admin"),
+    },
+  });
+  customRoutes.openapi(auditRoute, (c) => {
+    const rows = contentAudit(getDb(), c.get("tenantId"));
+    if (c.req.valid("query").format === "csv") {
+      return c.body(auditToCsv(rows), 200, {
+        "content-type": "text/csv; charset=utf-8",
+        "content-disposition": 'attachment; filename="moderacao-auditoria.csv"',
+      }) as never;
+    }
+    return c.json({ items: rows }, 200);
   });
 }

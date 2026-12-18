@@ -841,3 +841,124 @@ export function myOpinions(db: Database, userId: number, tenantId: string) {
       r.final_status !== r.my_decision,
   }));
 }
+
+// ───────────────────────── A3: gestão de conteúdo (admin) ─────────────────────────
+
+export const MAX_BATCH = 50;
+export const MIN_STATE_REASON = 10;
+export type ModerationState = "ativo" | "desativado";
+
+export interface SetStateInput {
+  tenantId: string;
+  actorId: number;
+  items: { type: "collection" | "music"; id: number }[];
+  state: ModerationState;
+  reason: string;
+  now?: Date;
+}
+
+/**
+ * Ativa/desativa N itens (≤ 50) numa transação: qualquer item ausente/de outro
+ * tenant reverte o lote inteiro (404). Autor notificado; 1 audit_event por item.
+ */
+export function setModerationState(db: Database, input: SetStateInput): number {
+  const now = input.now ?? new Date();
+  if (input.items.length === 0 || input.items.length > MAX_BATCH) {
+    throw new ModerationError(422, "invalid-batch");
+  }
+  if (input.reason.trim().length < MIN_STATE_REASON) {
+    throw new ModerationError(422, "reason-too-short");
+  }
+  const tx = db.transaction(() => {
+    let updated = 0;
+    for (const it of input.items) {
+      const target = resolveTarget(db, it.type, it.id, input.tenantId);
+      if (!target) throw new ModerationError(404, "not-found");
+      const t =
+        it.type === "collection" ? "custom_collections" : "custom_musics";
+      const pk = it.type === "collection" ? "id_collection" : "id_music";
+      const before = db
+        .prepare(
+          `SELECT moderation_state AS state, moderation_reason AS reason FROM ${t} WHERE ${pk} = ?`,
+        )
+        .get(it.id) as { state: string; reason: string | null };
+      db.prepare(
+        `UPDATE ${t} SET moderation_state = ?, moderation_reason = ?, moderation_by = ?, moderation_at = ? WHERE ${pk} = ?`,
+      ).run(
+        input.state,
+        input.state === "desativado" ? input.reason : null,
+        input.actorId,
+        now.toISOString(),
+        it.id,
+      );
+      auditEvent(db, {
+        tenantId: input.tenantId,
+        actor: actorLabel(input.actorId),
+        action: "content.moderation_state",
+        target: `${it.type}:${it.id}`,
+        before,
+        after: { state: input.state, reason: input.reason },
+      });
+      if (input.state === "desativado" && target.ownerId != null) {
+        notifyTx(
+          db,
+          target.ownerId,
+          "moderation_content_disabled",
+          "Seu conteúdo foi desativado pela moderação",
+          // TODO BD-5: copy provisória.
+          `Seu conteúdo foi desativado pela moderação. Motivo: ${input.reason}. Você ainda o vê na sua área e pode recorrer.`,
+        );
+      }
+      updated += 1;
+    }
+    return updated;
+  });
+  return tx();
+}
+
+export function contentAudit(
+  db: Database,
+  tenantId: string,
+  opts: { limit?: number } = {},
+) {
+  return db
+    .prepare(
+      `SELECT id, created_at, actor, action, target, before_json, after_json FROM audit_events
+       WHERE tenant_id = ? AND action IN ('content.moderation_state','moderation.decided','community_role.granted','community_role.revoked','community_role.paused','community_role.renewed','community_role.expired')
+       ORDER BY id DESC LIMIT ?`,
+    )
+    .all(tenantId, Math.min(1000, opts.limit ?? 200)) as {
+    id: number;
+    created_at: string;
+    actor: string;
+    action: string;
+    target: string;
+    before_json: string | null;
+    after_json: string | null;
+  }[];
+}
+
+const csvCell = (v: unknown): string => {
+  const s = v === null || v === undefined ? "" : String(v);
+  // neutraliza injeção de fórmula em planilhas (=,+,-,@)
+  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+
+export function auditToCsv(rows: ReturnType<typeof contentAudit>): string {
+  const head = "id,created_at,actor,action,target,before,after";
+  const body = rows.map((r) =>
+    [
+      r.id,
+      r.created_at,
+      r.actor,
+      r.action,
+      r.target,
+      r.before_json,
+      r.after_json,
+    ]
+      .map(csvCell)
+      .join(","),
+  );
+  return [head, ...body].join("\n");
+}
