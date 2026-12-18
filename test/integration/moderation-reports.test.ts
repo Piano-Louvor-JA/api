@@ -419,7 +419,16 @@ describe("F5-1 reports + limiar", () => {
         `SELECT reporter_id FROM content_reports WHERE target_id = ? AND target_type='collection'`,
       )
       .get(cid) as { reporter_id: number };
-    expect(row.reporter_id).toBe(getDeletedAccountUserId(app.getDb()));
+    // LGPD: o reportante deixa de ser a pessoa e vira uma conta-sentinela ANÔNIMA
+    // (uma por reporte, p/ não colidir na UNIQUE nem perder evidência — review R2).
+    const anon = app
+      .getDb()
+      .prepare(`SELECT email, display_name FROM custom_users WHERE id_user = ?`)
+      .get(row.reporter_id) as { email: string; display_name: string };
+    expect(row.reporter_id).not.toBe(rep.id);
+    expect(anon.email).toMatch(/^conta-excluida\+report\d+@sistema\.invalid$/);
+    expect(anon.display_name).toBe("Conta excluída");
+    expect(getDeletedAccountUserId(app.getDb())).toBeGreaterThan(0);
   });
 
   it(".down remove tabelas novas e é idempotente", async () => {
