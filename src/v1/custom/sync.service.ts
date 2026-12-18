@@ -161,7 +161,7 @@ function loadServerCollections(
     .prepare(
       `SELECT cc.* FROM custom_collections cc
        WHERE cc.deleted_at IS NULL AND cc.tenant_id = ?
-         AND (cc.owner_id = ? OR cc.owner_id IS NULL)
+         AND (cc.owner_id = ? OR (cc.owner_id IS NULL AND cc.moderation_state = 'ativo'))
        ORDER BY cc.id_collection`,
     )
     .all(tenantId, userId) as Array<{

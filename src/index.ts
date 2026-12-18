@@ -57,6 +57,17 @@ try {
   console.error("[sync] recuperação de órfãos falhou (não-fatal):", e);
 }
 
+// F5 AC-11: mandato de GM vencido ⇒ paused (varredura diária + boot; não-fatal)
+try {
+  const { startRoleExpiryJob } = await import(
+    "./v1/custom/community-roles.service.js"
+  );
+  const { getDb } = await import("./db/connection.js");
+  startRoleExpiryJob(getDb);
+} catch (e) {
+  console.error("[roles] job de mandato não iniciou (não-fatal):", e);
+}
+
 const server = serve(
   { fetch: app.fetch, port, hostname: "0.0.0.0" },
   (info) => {

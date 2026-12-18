@@ -11,6 +11,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getDb } from "../../db/connection.js";
 import type { TenantEnv } from "../../middleware/tenant.middleware.js";
 import type { CustomAuthEnv } from "./auth.middleware.js";
+import { publishGuardResponse } from "./moderation.routes.js";
 import {
   buildCatalogManifest,
   requireSyncAuth,
@@ -125,6 +126,9 @@ const syncRoute = createRoute({
       description: "Envelope de sincronização",
     },
     400: errorResponse("Payload inválido ou cursor `since` malformado"),
+    403: errorResponse(
+      "publish-suspended: strike nível 2/3 bloqueia a escrita",
+    ),
     500: errorResponse("Erro interno no sync"),
   },
 });
@@ -135,6 +139,17 @@ syncRoutes.openapi(syncRoute, async (c) => {
   const body = c.req.valid("json");
   try {
     const user = c.get("user") as { id_user: number };
+    // F5-4 (RF-4.2): suspenso NÃO publica pelo outbox. Bloqueia só a ESCRITA
+    // (collections com itens); pull puro segue. 403 sem efeito: o app já
+    // preserva a fila local quando !res.ok.
+    if (body.collections.length > 0) {
+      const blocked = publishGuardResponse(
+        getDb(),
+        user.id_user,
+        c.get("tenantId"),
+      );
+      if (blocked) return c.json(blocked, 403 as never);
+    }
     const result = runSync(user.id_user, body, c.get("tenantId"));
     return c.json(result, 200);
   } catch (error) {
