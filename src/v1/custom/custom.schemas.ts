@@ -37,6 +37,9 @@ export const AdminCollectionSchema = z.object({
   musics_count: z.number(),
   created_at: z.string(),
   updated_at: z.string(),
+  // F5-3: estado da moderação (distinto de visibility). Nunca null: ausente = 'ativo'.
+  moderation_state: z.enum(["ativo", "desativado"]),
+  moderation_reason: z.string().nullable(),
 });
 
 export const AdminMusicSchema = z.object({
@@ -60,6 +63,8 @@ export const AdminMusicSchema = z.object({
   audio_url: z.string().nullable(),
   instrumental_url: z.string().nullable(),
   image_url: z.string().nullable(),
+  moderation_state: z.enum(["ativo", "desativado"]),
+  moderation_reason: z.string().nullable(),
 });
 
 // D4: meta uniforme page (padrão do schema de coletâneas)
