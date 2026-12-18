@@ -60,6 +60,7 @@ export function getActiveRoles(
   userId: number,
   tenantId: string,
 ): RoleView[] {
+  expireTerms(db); // D2: vencido nunca aparece 'active'
   return db
     .prepare(
       `SELECT role, status, term_end FROM community_roles
@@ -140,6 +141,7 @@ export function grantRole(
   const tenantId = input.tenantId ?? DEFAULT_TENANT;
   const now = input.now ?? new Date();
   const tx = db.transaction(() => {
+    expireTerms(db, now); // D2: vencido não ocupa cadeira
     const existing = findRole(db, tenantId, input.userId, input.role);
     if (existing?.status === "active") return { changed: false };
     if (input.role === "gm" && activeGmCount(db, tenantId) >= MAX_ACTIVE_GMS) {
@@ -254,6 +256,7 @@ export function renewRole(
   const tenantId = input.tenantId ?? DEFAULT_TENANT;
   const now = input.now ?? new Date();
   const tx = db.transaction(() => {
+    expireTerms(db, now); // D2: vencido não ocupa cadeira
     const existing = findRole(db, tenantId, input.userId, input.role);
     if (!existing || existing.status === "revoked") {
       throw new Error("papel inexistente ou revogado");
@@ -316,6 +319,27 @@ export function expireTerms(db: Database, now: Date = new Date()): number {
   });
   tx();
   return due.length;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * D2/AC-11: varredura diária de mandatos vencidos (+1 no boot). Não-fatal.
+ * Complementa a expiração preguiçosa (getActiveRoles/grantRole). Retorna stop().
+ */
+export function startRoleExpiryJob(getDb: () => Database): () => void {
+  const sweep = () => {
+    try {
+      const n = expireTerms(getDb());
+      if (n > 0) console.log(`[roles] mandatos vencidos pausados: ${n}`);
+    } catch (e) {
+      console.error("[roles] varredura de mandatos falhou (não-fatal):", e);
+    }
+  };
+  sweep();
+  const timer = setInterval(sweep, DAY_MS);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 type RoleGuardEnv = {
