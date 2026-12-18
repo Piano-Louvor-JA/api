@@ -16,12 +16,14 @@ import {
   RoleLimitError,
   revokeRole,
 } from "../v1/custom/community-roles.service.js";
+import { purgeModerationRetention } from "../v1/custom/moderation-retention.service.js";
 
 const USAGE = [
   "Uso:",
   "  community-role grant  --email X --role admin|gm [--reason R] [--tenant T]",
   "  community-role revoke --email X --role admin|gm [--reason R] [--tenant T]",
   "  community-role expire   (mandatos vencidos → paused; rodar diário)",
+  "  community-role purge    (LGPD: apaga texto livre de moderação com +24 meses; rodar diário)",
 ].join("\n");
 
 function flag(args: string[], name: string): string | undefined {
@@ -38,6 +40,12 @@ export function run(
 
   if (command === "expire") {
     out(`Mandatos vencidos pausados: ${expireTerms(db)}`);
+    return 0;
+  }
+  if (command === "purge") {
+    out(
+      `Casos anonimizados por retenção: ${purgeModerationRetention(db).cases}`,
+    );
     return 0;
   }
   if (command !== "grant" && command !== "revoke") {

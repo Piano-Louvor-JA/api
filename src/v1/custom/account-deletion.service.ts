@@ -90,11 +90,24 @@ export function deleteAccount(db: Database.Database, userId: number): void {
     db.prepare(
       `UPDATE OR REPLACE collection_reports SET reporter_id = ? WHERE reporter_id = ?`,
     ).run(sentinel, userId);
-    // F5: reporter vira sentinela; texto livre apagado (retenção/LGPD). UNIQUE
-    // (target,reporter) pode colidir se a conta-sentinela já reportou o alvo.
-    db.prepare(
-      `UPDATE OR REPLACE content_reports SET reporter_id = ?, reason = NULL WHERE reporter_id = ?`,
-    ).run(sentinel, userId);
+    // F5 (review R2): reporter vira uma conta-sentinela ANÔNIMA POR REPORTE e o texto
+    // livre é apagado (retenção/LGPD). Uma sentinela só colidiria na UNIQUE
+    // (alvo, reportante) e o OR REPLACE descartaria o report: a exclusão em massa
+    // apagaria evidência e derrubaria o limiar de reportantes distintos.
+    const reportsOfUser = db
+      .prepare(`SELECT id FROM content_reports WHERE reporter_id = ?`)
+      .all(userId) as { id: number }[];
+    const anonymise = db.prepare(
+      `UPDATE content_reports SET reporter_id = ?, reason = NULL WHERE id = ?`,
+    );
+    for (const { id } of reportsOfUser) {
+      const anon = db
+        .prepare(
+          `INSERT INTO custom_users (email, password_hash, display_name) VALUES (?, 'disabled$deleted-account', 'Conta excluída')`,
+        )
+        .run(`conta-excluida+report${id}@sistema.invalid`).lastInsertRowid;
+      anonymise.run(Number(anon), id);
+    }
     db.prepare(
       `UPDATE moderation_opinions SET gm_user_id = ? WHERE gm_user_id = ?`,
     ).run(sentinel, userId);
