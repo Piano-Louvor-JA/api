@@ -4,9 +4,9 @@
 // Rodar: node test/scripts/test-regression.test.mjs
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, dirname } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -32,19 +32,19 @@ function setupStubs(d, { vitestJson, vitestExit, tcExit, buildExit }) {
   mkdirSync(bin, { recursive: true });
 
   const npxStub =
-    '#!/bin/sh\ncase "$*" in\n  *vitest*)\n    printf \'%s\' \'' +
+    "#!/bin/sh\ncase \"$*\" in\n  *vitest*)\n    printf '%s' '" +
     vitestJson +
-    '\' > .vitest-results.json; exit ' +
+    "' > .vitest-results.json; exit " +
     vitestExit +
-    ';;\n  *)\n    exit 0;;\nesac\n';
+    ";;\n  *)\n    exit 0;;\nesac\n";
   writeFileSync(join(bin, "npx"), npxStub, { mode: 0o755 });
 
   const npmStub =
     '#!/bin/sh\ncase "$*" in\n  *typecheck*)\n    exit ' +
     tcExit +
-    ';;\n  *build*)\n    exit ' +
+    ";;\n  *build*)\n    exit " +
     buildExit +
-    ';;\n  *)\n    exit 0;;\nesac\n';
+    ";;\n  *)\n    exit 0;;\nesac\n";
   writeFileSync(join(bin, "npm"), npmStub, { mode: 0o755 });
 
   return bin;
@@ -111,7 +111,11 @@ async function main() {
     const d = freshDir();
     const bin = setupStubs(d, vitestFailNoJson);
     const r = runScript(d, ["--baseline"], bin);
-    check("2a exit 1 sem relatório válido", r.status === 1, `status=${r.status}`);
+    check(
+      "2a exit 1 sem relatório válido",
+      r.status === 1,
+      `status=${r.status}`,
+    );
     rmSync(d, { recursive: true, force: true });
   }
 
@@ -150,7 +154,11 @@ async function main() {
     console.log("6 baseline JSON corrompido → exit 1");
     const d = freshDir();
     const bin = setupStubs(d, ok);
-    writeFileSync(join(d, ".regression-baseline.json"), "{ not valid json", "utf8");
+    writeFileSync(
+      join(d, ".regression-baseline.json"),
+      "{ not valid json",
+      "utf8",
+    );
     const r = runScript(d, ["--compare"], bin);
     check("6a exit 1 JSON corrompido", r.status === 1, `status=${r.status}`);
     rmSync(d, { recursive: true, force: true });
@@ -170,7 +178,11 @@ async function main() {
       }),
     );
     const r = runScript(d, ["--compare"], bin);
-    check("7a exit 1 regressão de testes", r.status === 1, `status=${r.status}`);
+    check(
+      "7a exit 1 regressão de testes",
+      r.status === 1,
+      `status=${r.status}`,
+    );
     rmSync(d, { recursive: true, force: true });
   }
 
