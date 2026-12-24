@@ -2143,6 +2143,8 @@ const meRoute = createRoute({
   path: "/auth/me",
   tags: ["custom"],
   description: "Usuário autenticado atual",
+  middleware: [requireAuth] as const,
+  security: [{ bearerAuth: [] }],
   request: {},
   responses: {
     200: {
@@ -2159,30 +2161,18 @@ const meRoute = createRoute({
 });
 
 customRoutes.openapi(meRoute, (c) => {
-  const raw = c.req.header("authorization") ?? "";
-  const token = raw.startsWith("Bearer ") ? raw.slice(7) : "";
-  if (!token) return c.json({ error: "Não autenticado" }, 401);
+  const user = c.get("user");
+  if (!user) return c.json({ error: "Não autenticado" }, 401);
 
   const db = getDb();
-  const session = db
-    .prepare(
-      `SELECT cu.id_user, cu.email, cu.display_name
-       FROM custom_sessions cs
-       INNER JOIN custom_users cu ON cu.id_user = cs.id_user
-       WHERE cs.token_hash = ?`,
-    )
-    .get(hashToken(token)) as SessionRow | undefined;
-
-  if (!session) return c.json({ error: "Não autenticado" }, 401);
-
   return c.json(
     {
       user: {
-        id_user: session.id_user,
-        email: session.email,
-        displayName: session.display_name,
+        id_user: user.id_user,
+        email: user.email,
+        displayName: user.display_name,
       },
-      roles: getActiveRoles(db, session.id_user, c.get("tenantId")),
+      roles: getActiveRoles(db, user.id_user, c.get("tenantId")),
     },
     200,
   );
