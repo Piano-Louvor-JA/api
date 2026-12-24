@@ -54,7 +54,9 @@ describe("OpenAPI Docs", () => {
     // SPEC piano-site-area-membro v1.0.0: +6 rotas member-area (register/reset/me/avatar/invite) → 65
     // SPEC PG-054 sync v2 FROZEN v2.1.0 §265: +2 rotas sync (POST /sync diff
     // incremental + GET /sync/catalog-manifest) — OpenAPI regenerado → 67
-    expect(customOperations).toHaveLength(67);
+    // SPEC community-banner-carousel v1.0.0 B1 + ADDENDUM v1.0.1: +14 rotas
+    // campanhas (3 públicas + 10 admin campanhas + 1 flag admin) → 81
+    expect(customOperations).toHaveLength(81);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),
