@@ -1,12 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   checkRateLimit,
@@ -135,17 +127,12 @@ describe("geo-visit (telemetria v2)", () => {
     expect(checkRateLimit(ip, 1000 + 61_000)).toBe(true);
   });
 
-  describe("getGeoStats (relógio fixo)", () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it("RF-A2: getGeoStats agrega por país e reflete GEO_SALT (salted/unsalted)", async () => {
-      // Janela de 30 dias é relativa a Date.now(): fixa o relógio perto das datas gravadas.
-      vi.useFakeTimers({
-        toFake: ["Date"],
-        now: new Date("2026-11-25T12:00:00Z"),
-      });
+  it("RF-A2: getGeoStats agrega por país e reflete GEO_SALT (salted/unsalted)", async () => {
+    // Relógio fixado: as datas do teste (2026-11-18/19) ficam dentro da janela de
+    // 30 dias; sem isso o teste apodrece com o tempo real (vermelho em staging limpo).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T12:00:00.000Z"));
+    try {
       const base = { ip: "10.0.0.1", salt: "" };
       await recordVisit({
         ...base,
@@ -178,6 +165,8 @@ describe("geo-visit (telemetria v2)", () => {
       resetGeoVisitStateForTests();
       expect((await getGeoStats(30)).telemetryMode).toBe("salted");
       delete process.env.GEO_SALT;
-    });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
