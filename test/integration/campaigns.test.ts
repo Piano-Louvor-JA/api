@@ -92,6 +92,11 @@ describe("Campanhas B1 — API core", () => {
 
   beforeAll(async () => {
     process.env.ADMIN_EMAILS = "adm-a@test.local,adm-b@test.local";
+    // Esta suíte faz centenas de requests do mesmo IP: o burst padrão do bucket
+    // `general` (500) estoura em runner lento (CI com coverage) e vira 429 falso.
+    // Limites lidos por request (intEnv), então basta definir antes das chamadas.
+    process.env.RATE_LIMIT_BURST = "100000";
+    process.env.RATE_LIMIT_MAX = "1000000";
     app = await setupSeededDb();
     router = app.router;
     adminA = registerUser("adm-a@test.local", "SenhaForte1!");
@@ -105,6 +110,8 @@ describe("Campanhas B1 — API core", () => {
   });
   afterAll(() => {
     delete process.env.ADMIN_EMAILS;
+    delete process.env.RATE_LIMIT_BURST;
+    delete process.env.RATE_LIMIT_MAX;
     app.cleanup();
   });
   beforeEach(() => {
