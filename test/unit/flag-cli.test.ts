@@ -9,17 +9,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
  * (allowlist ∩ community_roles.admin ativo). Sem F5, a CLI também nega.
  */
 const { initDb, getDb, closeDb } = await import("../../src/db/connection.js");
+const { installF5Roles, addRole } = await import(
+  "../helpers/community-roles-fixture.js"
+);
 const { run } = await import("../../src/cli/flag.js");
 const { resetFlagCacheForTests, getFlag } = await import(
   "../../src/lib/appFlags.js"
 );
-
-const F5 = `CREATE TABLE community_roles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL DEFAULT 'piano',
-  user_id INTEGER NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
-  term_start TEXT NOT NULL DEFAULT '2026-01-01T00:00:00.000Z', term_end TEXT,
-  granted_via TEXT NOT NULL DEFAULT 'seed', created_at TEXT NOT NULL DEFAULT '2026-01-01T00:00:00.000Z',
-  UNIQUE (tenant_id, user_id, role))`;
 
 describe("CLI flag set", () => {
   let dir: string;
@@ -32,6 +28,14 @@ describe("CLI flag set", () => {
     initDb();
     resetFlagCacheForTests();
     out.length = 0;
+    // Sem F5 o caso base não tem a tabela; com F5 (migration 047) removemos para testar o ramo "sem F5".
+    if (
+      getDb()
+        .prepare("SELECT 1 FROM sqlite_master WHERE name='community_roles'")
+        .get()
+    ) {
+      getDb().exec("ALTER TABLE community_roles RENAME TO community_roles_off");
+    }
     getDb()
       .prepare(
         "INSERT INTO custom_users (email, password_hash, display_name) VALUES ('op@test.local','x','op')",
@@ -69,15 +73,13 @@ describe("CLI flag set", () => {
   });
 
   it("com F5 + papel admin + allowlist: liga e audita com ator verificável", () => {
-    getDb().exec(F5);
+    installF5Roles(getDb());
     const uid = (
       getDb()
         .prepare("SELECT id_user FROM custom_users WHERE email=?")
         .get("op@test.local") as { id_user: number }
     ).id_user;
-    getDb()
-      .prepare("INSERT INTO community_roles (user_id, role) VALUES (?,'admin')")
-      .run(uid);
+    addRole(getDb(), uid, "admin");
     const rc = run(
       [
         "set",
@@ -98,15 +100,13 @@ describe("CLI flag set", () => {
   });
 
   it("ator desconhecido, GM, e-mail fora da allowlist, chave fora da allowlist, uso incorreto => exit != 0", () => {
-    getDb().exec(F5);
+    installF5Roles(getDb());
     const gmId = (
       getDb()
         .prepare("SELECT id_user FROM custom_users WHERE email=?")
         .get("op@test.local") as { id_user: number }
     ).id_user;
-    getDb()
-      .prepare("INSERT INTO community_roles (user_id, role) VALUES (?,'gm')")
-      .run(gmId);
+    addRole(getDb(), gmId, "gm");
     expect(
       run(
         [

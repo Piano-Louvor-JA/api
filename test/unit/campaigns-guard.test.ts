@@ -10,22 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { initDb, getDb, closeDb } = await import("../../src/db/connection.js");
 const { Hono } = await import("hono");
+const { installF5Roles, addRole } = await import(
+  "../helpers/community-roles-fixture.js"
+);
 const { campaignsAdminGuard } = await import(
   "../../src/v1/custom/campaigns.guard.js"
 );
-
-const F5_ROLES = `CREATE TABLE community_roles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  tenant_id TEXT NOT NULL DEFAULT 'piano',
-  user_id INTEGER NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','gm')),
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','revoked')),
-  term_start TEXT NOT NULL DEFAULT '2026-01-01T00:00:00.000Z',
-  term_end TEXT,
-  granted_via TEXT NOT NULL DEFAULT 'seed',
-  created_at TEXT NOT NULL DEFAULT '2026-01-01T00:00:00.000Z',
-  UNIQUE (tenant_id, user_id, role)
-)`;
 
 function appFor(
   user: { id_user: number; email: string } | undefined,
@@ -52,6 +42,15 @@ describe("campaignsAdminGuard", () => {
     process.env.DB_PATH = ":memory:";
     process.env.ADMIN_EMAILS = "adm@test.local";
     initDb();
+    // Com F5 presente a tabela real já existe (migration 047): limpar para isolar cada caso.
+    // sem F5 por padrão: a tabela do F5 real (se existir) é renomeada p/ fora
+    if (
+      getDb()
+        .prepare("SELECT 1 FROM sqlite_master WHERE name='community_roles'")
+        .get()
+    ) {
+      getDb().exec("ALTER TABLE community_roles RENAME TO community_roles_off");
+    }
   });
   afterEach(() => {
     delete process.env.ADMIN_EMAILS;
@@ -62,7 +61,7 @@ describe("campaignsAdminGuard", () => {
   const adm = { id_user: 10, email: "adm@test.local" };
 
   it("sem sessão => 401", async () => {
-    getDb().exec(F5_ROLES);
+    installF5Roles(getDb());
     expect((await call(appFor(undefined))).status).toBe(401);
   });
 
@@ -72,100 +71,62 @@ describe("campaignsAdminGuard", () => {
   });
 
   it("com F5: só allowlist (sem papel) => 403", async () => {
-    getDb().exec(F5_ROLES);
+    installF5Roles(getDb());
     expect((await call(appFor(adm))).status).toBe(403);
   });
 
   it("com F5: só papel admin (fora da allowlist) => 403", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('piano',11,'admin')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 11, "admin", { tenant: "piano" });
     expect(
       (await call(appFor({ id_user: 11, email: "x@test.local" }))).status,
     ).toBe(403);
   });
 
   it("com F5: apenas GM allowlisted => 403", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('piano',10,'gm')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "gm", { tenant: "piano" });
     expect((await call(appFor(adm))).status).toBe(403);
   });
 
   it("com F5: ambas as metades válidas => passa; revogar e repetir => 403", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('piano',10,'admin')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "admin", { tenant: "piano" });
     expect((await call(appFor(adm))).status).toBe(200);
-    getDb()
-      .prepare("UPDATE community_roles SET status='revoked' WHERE user_id=10")
-      .run();
+    addRole(getDb(), 10, "admin", { status: "revoked" });
     expect((await call(appFor(adm))).status).toBe(403);
   });
 
   it("papel pausado ou vencido => 403", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role,status) VALUES ('piano',10,'admin','paused')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "admin", { status: "paused" });
     expect((await call(appFor(adm))).status).toBe(403);
-    getDb()
-      .prepare(
-        "UPDATE community_roles SET status='active', term_end='2020-01-01T00:00:00.000Z'",
-      )
-      .run();
+    addRole(getDb(), 10, "admin", { termEnd: "2020-01-01T00:00:00.000Z" });
     expect((await call(appFor(adm))).status).toBe(403);
   });
 
   it("papel de outro tenant => 403", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('classic',10,'admin')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "admin", { tenant: "classic" });
     expect((await call(appFor(adm, "piano"))).status).toBe(403);
   });
 
   it("papel de OUTRO usuário (mesmo tenant) não vale para a sessão", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('piano',99,'admin')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 99, "admin", { tenant: "piano" });
     expect((await call(appFor(adm))).status).toBe(403);
   });
 
   it("ADMIN_EMAILS vazio => 403 mesmo com papel", async () => {
     process.env.ADMIN_EMAILS = "";
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('piano',10,'admin')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "admin", { tenant: "piano" });
     expect((await call(appFor(adm))).status).toBe(403);
   });
 
   it("falha técnica na consulta nega (nunca 2xx) e não vaza detalhe", async () => {
-    getDb().exec(F5_ROLES);
-    getDb()
-      .prepare(
-        "INSERT INTO community_roles (tenant_id,user_id,role) VALUES ('piano',10,'admin')",
-      )
-      .run();
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "admin", { tenant: "piano" });
     const db = getDb();
     const orig = db.prepare.bind(db);
     vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
@@ -180,7 +141,7 @@ describe("campaignsAdminGuard", () => {
   });
 
   it("negativas têm corpo uniforme", async () => {
-    getDb().exec(F5_ROLES);
+    installF5Roles(getDb());
     const a = await call(appFor(adm));
     const b = await call(appFor({ id_user: 5, email: "z@test.local" }));
     expect(await a.json()).toEqual(await b.json());

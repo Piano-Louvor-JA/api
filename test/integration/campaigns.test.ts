@@ -4,6 +4,9 @@ import { type SeededDb, setupSeededDb } from "../helpers/seeded-db.js";
 
 const { registerUser } = await import("./helpers/custom-auth-helpers.js");
 const { getActiveLocales } = await import("../../src/lib/campaignLocales.js");
+const { installF5Roles, addRole, hideF5 } = await import(
+  "../helpers/community-roles-fixture.js"
+);
 const { setFlag, resetFlagCacheForTests } = await import(
   "../../src/lib/appFlags.js"
 );
@@ -14,19 +17,6 @@ const { setFlag, resetFlagCacheForTests } = await import(
  * 047_community_roles (em cópia isolada; a integração real roda em
  * integ/community-api — ver evidência no card).
  */
-const F5_ROLES = `CREATE TABLE IF NOT EXISTS community_roles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  tenant_id TEXT NOT NULL DEFAULT 'piano',
-  user_id INTEGER NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin','gm')),
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','revoked')),
-  term_start TEXT NOT NULL DEFAULT '2026-01-01T00:00:00.000Z',
-  term_end TEXT,
-  granted_via TEXT NOT NULL DEFAULT 'seed',
-  created_at TEXT NOT NULL DEFAULT '2026-01-01T00:00:00.000Z',
-  UNIQUE (tenant_id, user_id, role)
-)`;
-
 const ADMIN_PATH = "/v1/custom/admin/campaigns";
 
 describe("Campanhas B1 — API core", () => {
@@ -58,13 +48,7 @@ describe("Campanhas B1 — API core", () => {
     });
   }
   const setRole = (u: number, role: "admin" | "gm", status = "active") =>
-    app
-      .getDb()
-      .prepare(
-        `INSERT INTO community_roles (tenant_id,user_id,role,status) VALUES ('piano',?,?,?)
-         ON CONFLICT(tenant_id,user_id,role) DO UPDATE SET status=excluded.status`,
-      )
-      .run(u, role, status);
+    addRole(app.getDb(), u, role, { status });
 
   const base = () => ({
     kind: "news",
@@ -114,7 +98,8 @@ describe("Campanhas B1 — API core", () => {
     adminB = registerUser("adm-b@test.local", "SenhaForte1!");
     gm = registerUser("gm@test.local", "SenhaForte1!");
     user = registerUser("user@test.local", "SenhaForte1!");
-    app.getDb().exec(F5_ROLES);
+    // Sem F5 criamos o esquema equivalente a 047; com F5 real a tabela já existe.
+    installF5Roles(app.getDb());
     setRole(adminA.id_user, "admin");
     setRole(gm.id_user, "gm");
   });
@@ -1227,6 +1212,146 @@ describe("Campanhas B1 — API core", () => {
           await pubGet("placement=dis&locale=en", user.token)
         ).json();
         expect(again.items.map((i: any) => i.id)).toContain(c.id);
+      } finally {
+        setFlag({
+          tenantId: "piano",
+          key: "community_campaigns_enabled",
+          enabled: false,
+          actor: "cli:test",
+        });
+      }
+    });
+    it("dispensa invalida o validador: 304 só antes de dispensar", async () => {
+      const c = await createDraft({ placements: ["dis2"] });
+      await fillTranslations(c.id);
+      await req(
+        "POST",
+        `${ADMIN_PATH}/${c.id}/approve`,
+        adminA.token,
+        undefined,
+        { "if-match": '"1"' },
+      );
+      await req(
+        "POST",
+        `${ADMIN_PATH}/${c.id}/publish`,
+        adminA.token,
+        undefined,
+        { "if-match": '"1"' },
+      );
+      setFlag({
+        tenantId: "piano",
+        key: "community_campaigns_enabled",
+        enabled: true,
+        actor: "cli:test",
+      });
+      try {
+        const r1 = await pubGet("placement=dis2&locale=en", user.token);
+        const etag = r1.headers.get("etag")!;
+        expect(
+          (
+            await pubGet("placement=dis2&locale=en", user.token, {
+              "if-none-match": etag,
+            })
+          ).status,
+        ).toBe(304);
+        await req("POST", `/v1/custom/campaigns/${c.id}/dismiss`, user.token, {
+          revision: 1,
+        });
+        expect(
+          (
+            await pubGet("placement=dis2&locale=en", user.token, {
+              "if-none-match": etag,
+            })
+          ).status,
+        ).toBe(200);
+      } finally {
+        setFlag({
+          tenantId: "piano",
+          key: "community_campaigns_enabled",
+          enabled: false,
+          actor: "cli:test",
+        });
+      }
+    });
+    it("pausar remove da leitura pública imediatamente (kill switch por campanha precede a janela)", async () => {
+      const c = await createDraft({ placements: ["pz"] });
+      await fillTranslations(c.id);
+      await req(
+        "POST",
+        `${ADMIN_PATH}/${c.id}/approve`,
+        adminA.token,
+        undefined,
+        { "if-match": '"1"' },
+      );
+      await req(
+        "POST",
+        `${ADMIN_PATH}/${c.id}/publish`,
+        adminA.token,
+        undefined,
+        { "if-match": '"1"' },
+      );
+      setFlag({
+        tenantId: "piano",
+        key: "community_campaigns_enabled",
+        enabled: true,
+        actor: "cli:test",
+      });
+      try {
+        expect(
+          (await (await pubGet("placement=pz&locale=en")).json()).items,
+        ).toHaveLength(1);
+        await req(
+          "POST",
+          `${ADMIN_PATH}/${c.id}/pause`,
+          adminA.token,
+          { reason: "x" },
+          { "if-match": '"1"' },
+        );
+        expect(
+          (await (await pubGet("placement=pz&locale=en")).json()).items,
+        ).toEqual([]);
+      } finally {
+        setFlag({
+          tenantId: "piano",
+          key: "community_campaigns_enabled",
+          enabled: false,
+          actor: "cli:test",
+        });
+      }
+    });
+    it("janela fechada (ends_at no passado) e rascunho/aprovada-não-publicada não vazam", async () => {
+      const c = await createDraft({
+        placements: ["past"],
+        starts_at: "2020-01-01T00:00:00.000Z",
+        ends_at: "2020-02-01T00:00:00.000Z",
+      });
+      await fillTranslations(c.id);
+      await req(
+        "POST",
+        `${ADMIN_PATH}/${c.id}/approve`,
+        adminA.token,
+        undefined,
+        { "if-match": '"1"' },
+      );
+      await req(
+        "POST",
+        `${ADMIN_PATH}/${c.id}/publish`,
+        adminA.token,
+        undefined,
+        { "if-match": '"1"' },
+      );
+      const draft = await createDraft({ placements: ["past"] });
+      await fillTranslations(draft.id);
+      setFlag({
+        tenantId: "piano",
+        key: "community_campaigns_enabled",
+        enabled: true,
+        actor: "cli:test",
+      });
+      try {
+        expect(
+          (await (await pubGet("placement=past&locale=en")).json()).items,
+        ).toEqual([]);
       } finally {
         setFlag({
           tenantId: "piano",
