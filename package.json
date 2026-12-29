@@ -18,6 +18,7 @@
     "partners": "tsx --env-file-if-exists=.env src/cli/partners.ts",
     "flag": "tsx --env-file-if-exists=.env src/cli/flag.ts",
     "fetch-apk": "tsx --env-file-if-exists=.env src/cli/fetch-apk.ts",
+    "community-role": "tsx --env-file-if-exists=.env src/cli/community-role.ts",
     "community-backfill": "tsx --env-file-if-exists=.env src/cli/community-backfill.ts",
     "import:upstream": "tsx scripts/import-upstream.ts",
     "import:sda": "tsx scripts/import-sda-hymnal.ts",
