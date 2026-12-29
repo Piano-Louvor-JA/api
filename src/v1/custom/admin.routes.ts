@@ -85,6 +85,8 @@ type AdminCollectionRow = {
   musics_count: number;
   created_at: string;
   updated_at: string;
+  moderation_state: "ativo" | "desativado";
+  moderation_reason: string | null;
 };
 
 type AdminMusicRow = {
@@ -108,6 +110,8 @@ type AdminMusicRow = {
   audio_url: string | null;
   instrumental_url: string | null;
   image_url: string | null;
+  moderation_state: "ativo" | "desativado";
+  moderation_reason: string | null;
 };
 
 function rowToEvent(r: EventRow) {
@@ -438,7 +442,9 @@ export function registerAdminRoutes(
                   cc.visibility, cc.owner_id, cc.author_name,
                   cu.display_name as owner_name,
                   COUNT(cm.id_music) as musics_count,
-                  cc.created_at, cc.updated_at
+                  cc.created_at, cc.updated_at,
+                  COALESCE(cc.moderation_state, 'ativo') as moderation_state,
+                  cc.moderation_reason as moderation_reason
            FROM custom_collections cc
            LEFT JOIN custom_musics cm ON cm.id_collection = cc.id_collection
            LEFT JOIN custom_users cu ON cu.id_user = cc.owner_id
@@ -525,7 +531,9 @@ export function registerAdminRoutes(
                   cc.visibility as collection_visibility,
                   f_audio.url as audio_url,
                   f_inst.url as instrumental_url,
-                  f_img.url as image_url
+                  f_img.url as image_url,
+                  COALESCE(cm.moderation_state, 'ativo') as moderation_state,
+                  cm.moderation_reason as moderation_reason
            FROM custom_musics cm
            INNER JOIN custom_collections cc ON cm.id_collection = cc.id_collection
            LEFT JOIN custom_users cu ON cu.id_user = cm.owner_id
