@@ -61,7 +61,13 @@ if (isBaseline) {
   console.log('   Tests:', JSON.stringify(results.tests))
   console.log('   Typecheck:', results.typecheck.ok ? 'OK' : 'FAIL')
   console.log('   Build:', results.build.ok ? 'OK' : 'FAIL')
-  process.exit(results.tests.failed > 0 || !results.typecheck.ok || !results.build.ok ? 1 : 0)
+  const testsFailed = results.tests.failed > 0;
+  const testsInvalid = results.tests.total === 0 || results.tests.failed < 0;
+  // Falha de teste registrada (relatório válido) não bloqueia o Compare;
+  // relatório inválido, typecheck ou build falho ainda saem 1.
+  process.exit(
+    testsInvalid || !results.typecheck.ok || !results.build.ok ? 1 : 0
+  );
 }
 
 if (isCompare || (!isBaseline && !isCompare)) {
