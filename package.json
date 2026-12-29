@@ -50,8 +50,8 @@
     "data/json_db/**": []
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
-    "@opentelemetry/sdk-trace": "^3.1.2",
+    "@biomejs/biome": "^2.6.12",
+    "@opentelemetry/sdk-trace": "^3.2.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
@@ -61,10 +61,10 @@
     "@vitest/coverage-v8": "^5.0.3",
     "husky": "^9.1.7",
     "istanbul-lib-coverage": "^3.2.2",
-    "lint-staged": "^17.7.0",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "lint-staged": "^17.7.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
     "vitest": "^5.0.0"
   },
   "overrides": {
