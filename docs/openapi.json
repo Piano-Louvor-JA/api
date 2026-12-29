@@ -6898,6 +6898,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Publica correção de letra/timing sobre música oficial (fila do concilio)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6932,6 +6937,13 @@
                   "timing": {
                     "type": "string",
                     "maxLength": 100000
+                  },
+                  "baseHash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "merged": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["clientUuid", "musicId"]
@@ -6990,12 +7002,33 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Limite diário de envios (Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
           }
         }
       },
       "get": {
         "tags": ["custom"],
         "description": "Fila do concilio (GM role obrigatório)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7049,6 +7082,22 @@
                           },
                           "createdAt": {
                             "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "stale": {
+                            "type": "boolean",
+                            "nullable": true
+                          },
+                          "baseHash": {
+                            "type": "string"
+                          },
+                          "mergedByConcilio": {
+                            "type": "boolean"
+                          },
+                          "promotedToCatalog": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -7056,7 +7105,11 @@
                           "musicId",
                           "authorId",
                           "status",
-                          "createdAt"
+                          "createdAt",
+                          "displayName",
+                          "stale",
+                          "mergedByConcilio",
+                          "promotedToCatalog"
                         ]
                       }
                     }
@@ -7105,6 +7158,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Edits do autor autenticado",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7177,6 +7235,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Decisão do concilio: approve/reject (reject exige reason público)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7207,6 +7270,10 @@
                     "enum": ["approved", "rejected"]
                   },
                   "reason": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "othersReason": {
                     "type": "string",
                     "maxLength": 2000
                   }
@@ -7437,9 +7504,13 @@
                           "timing": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "stale": {
+                            "type": "boolean",
+                            "nullable": true
                           }
                         },
-                        "required": ["musicId", "lyrics", "timing"]
+                        "required": ["musicId", "lyrics", "timing", "stale"]
                       }
                     }
                   },
@@ -13814,6 +13885,356 @@
           },
           "403": {
             "description": "Erro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/edits/public": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Correções em avaliação (published): sem auth, sem lyrics/timing completos, só displayName",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": false,
+            "name": "musicId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "musicId": {
+                            "type": "number"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "changedStanzas": {
+                            "type": "number"
+                          },
+                          "stale": {
+                            "type": "boolean",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "musicId",
+                          "displayName",
+                          "createdAt",
+                          "changedStanzas",
+                          "stale"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["edits", "nextCursor"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cursor inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/edits/{id}/promote": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Marca/desmarca edit como promovido ao catálogo (GM). Só flag: não altera o catálogo-base",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "promoted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["promoted"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Marcado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["ok"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem GM role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Edit inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/edits/{id}/public": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Detalhe público de um edit: estrofes oficial × proposta (diff)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "musicId": {
+                      "type": "number"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "stale": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "official": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lyric": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "timeEnd": {
+                            "type": "number"
+                          }
+                        },
+                        "required": ["lyric", "time"]
+                      }
+                    },
+                    "proposed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lyric": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "timeEnd": {
+                            "type": "number"
+                          }
+                        },
+                        "required": ["lyric", "time"]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "musicId",
+                    "displayName",
+                    "createdAt",
+                    "status",
+                    "stale",
+                    "official",
+                    "proposed"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Inexistente",
             "content": {
               "application/json": {
                 "schema": {

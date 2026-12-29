@@ -141,6 +141,7 @@ describe("Weekly tasks + moderação", () => {
       headers: { ...auth(token), "content-type": "application/json" },
       body: JSON.stringify({ reason: "conteúdo impróprio" }),
     });
-    expect([200, 201, 404]).toContain(res.status);
+    // F5: reportar o PRÓPRIO conteúdo é proibido (CoC; own-content → 403).
+    expect([403, 404]).toContain(res.status);
   });
 });

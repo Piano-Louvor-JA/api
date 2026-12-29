@@ -108,6 +108,7 @@ export function runMigrations(
       }
     }
   }
+  finishNotificationsRebuild(db!);
   // Migration 013 pode ser ignorada em DB novo; garantir tabela base.
   db!.exec(`
     CREATE TABLE IF NOT EXISTS lyrics (
@@ -127,6 +128,34 @@ export function runMigrations(
     )
   `);
   console.log(`${files.length} migrations aplicadas`);
+}
+
+/**
+ * Conclui o rebuild de user_notifications da migration 048 (CHECK de `type`
+ * ampliado). SQL puro não tem DROP condicional: a 048 popula `_un_stage` e
+ * `_un_guard` (1 linha ⇔ schema ainda antigo); aqui trocamos a tabela, de forma
+ * atômica e idempotente (sem guarda/linha → no-op).
+ */
+function finishNotificationsRebuild(d: Database.Database): void {
+  const guard = d
+    .prepare(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name IN ('_un_guard','_un_stage')`,
+    )
+    .all() as { name: string }[];
+  if (guard.length < 2) return;
+  const need = (
+    d.prepare(`SELECT COUNT(*) c FROM _un_guard`).get() as { c: number }
+  ).c;
+  if (need > 0) {
+    d.transaction(() => {
+      d.exec(`DROP TABLE user_notifications`);
+      d.exec(`ALTER TABLE _un_stage RENAME TO user_notifications`);
+      d.exec(
+        `CREATE INDEX IF NOT EXISTS idx_notifications_user ON user_notifications(user_id, read_at)`,
+      );
+    })();
+  }
+  d.exec(`DROP TABLE IF EXISTS _un_stage; DROP TABLE IF EXISTS _un_guard;`);
 }
 
 export function getDb(): Database.Database {
