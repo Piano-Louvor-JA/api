@@ -1,16 +1,148 @@
 {
   "openapi": "3.0.0",
   "info": {
-    "version": "1.22.1",
+    "version": "1.24.1",
     "title": "Piano Louvor JA API",
     "description": "API propria drop-in replacement para api.louvorja.com.br.\n\nFornece catalogo de musicas, hinos, albuns, categorias e biblia.\n\n**Endpoints de compatibilidade** (`/json_db/*`, `/file/*`, `/db/*`) nao aparecem nesta documentacao pois usam path matching dinamico."
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
     "schemas": {
       "X-Tenant": {
         "type": "string",
         "default": "piano",
         "description": "Produto LouvorJA; padrão: piano."
+      },
+      "CampaignsPublicResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "server_time": {
+            "type": "string"
+          },
+          "valid_until": {
+            "type": "string",
+            "nullable": true
+          },
+          "placement": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "number"
+                },
+                "revision": {
+                  "type": "number"
+                },
+                "resolved_locale": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "cta": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "label": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["type", "target", "label"]
+                },
+                "asset": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "mime": {
+                      "type": "string"
+                    },
+                    "width": {
+                      "type": "number"
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "alt_text": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "sha256",
+                    "mime",
+                    "width",
+                    "height",
+                    "alt_text",
+                    "url"
+                  ]
+                },
+                "expires_at": {
+                  "type": "string"
+                },
+                "dismissible": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "revision",
+                "resolved_locale",
+                "title",
+                "body",
+                "cta",
+                "asset",
+                "expires_at",
+                "dismissible"
+              ]
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "server_time",
+          "valid_until",
+          "placement",
+          "locale",
+          "items"
+        ]
       },
       "PublicMember": {
         "type": "object",
@@ -167,13 +299,7 @@
         ]
       }
     },
-    "parameters": {},
-    "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer"
-      }
-    }
+    "parameters": {}
   },
   "paths": {
     "/v1/health": {
@@ -1902,383 +2028,6 @@
         }
       }
     },
-    "/v1/custom/sync": {
-      "post": {
-        "tags": ["custom"],
-        "description": "Sync batch LWW (P3) com diff incremental PG-054: `since` = cursor opaco (seq server-side por usuário). Ausente ⇒ envelope v1 byte-compatível (A7/RF-016); malformado ⇒ 400 (C-04). Sempre autenticado.",
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/X-Tenant"
-            },
-            "required": false,
-            "description": "Produto LouvorJA; padrão: piano.",
-            "name": "X-Tenant",
-            "in": "header"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "collections": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "client_uuid": {
-                          "type": "string",
-                          "minLength": 8,
-                          "maxLength": 64
-                        },
-                        "name": {
-                          "type": "string",
-                          "maxLength": 200
-                        },
-                        "description": {
-                          "type": "string",
-                          "nullable": true,
-                          "maxLength": 2000
-                        },
-                        "author_name": {
-                          "type": "string",
-                          "nullable": true,
-                          "maxLength": 200
-                        },
-                        "musics": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "client_uuid": {
-                                "type": "string",
-                                "minLength": 8,
-                                "maxLength": 64
-                              },
-                              "name": {
-                                "type": "string",
-                                "nullable": true,
-                                "maxLength": 300
-                              },
-                              "lyric": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "auxiliary_lyric": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "duration": {
-                                "type": "integer",
-                                "nullable": true
-                              },
-                              "official_music_id": {
-                                "type": "integer",
-                                "nullable": true
-                              },
-                              "lyrics": {
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "lyric": {
-                                      "type": "string"
-                                    },
-                                    "aux_lyric": {
-                                      "type": "string",
-                                      "nullable": true
-                                    },
-                                    "time": {
-                                      "type": "string",
-                                      "default": "00:00"
-                                    },
-                                    "instrumental_time": {
-                                      "type": "string",
-                                      "default": "00:00"
-                                    },
-                                    "show_slide": {
-                                      "type": "integer",
-                                      "default": 1
-                                    },
-                                    "order": {
-                                      "type": "integer",
-                                      "default": 0
-                                    }
-                                  },
-                                  "required": ["lyric"]
-                                },
-                                "maxItems": 200
-                              },
-                              "updated_at": {
-                                "type": "integer",
-                                "minimum": 0
-                              },
-                              "deleted_at": {
-                                "type": "integer",
-                                "nullable": true,
-                                "minimum": 0
-                              }
-                            },
-                            "required": ["client_uuid", "updated_at"]
-                          },
-                          "maxItems": 2000
-                        },
-                        "updated_at": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "deleted_at": {
-                          "type": "integer",
-                          "nullable": true,
-                          "minimum": 0
-                        }
-                      },
-                      "required": ["client_uuid", "name", "updated_at"]
-                    },
-                    "maxItems": 500
-                  },
-                  "operator_state": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "client_uuid": {
-                          "type": "string",
-                          "minLength": 8,
-                          "maxLength": 64
-                        },
-                        "namespace": {
-                          "type": "string",
-                          "enum": [
-                            "liturgy",
-                            "scheduled",
-                            "stage",
-                            "timer",
-                            "prefs"
-                          ]
-                        },
-                        "key": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "value_json": {
-                          "type": "string",
-                          "maxLength": 1000000
-                        },
-                        "updated_at": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "deleted_at": {
-                          "type": "integer",
-                          "nullable": true,
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "client_uuid",
-                        "namespace",
-                        "key",
-                        "value_json",
-                        "updated_at"
-                      ]
-                    },
-                    "maxItems": 500
-                  },
-                  "since": {
-                    "type": "string",
-                    "pattern": "^\\d{1,19}$"
-                  }
-                },
-                "required": ["collections"]
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Envelope de sincronização",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "collections": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {},
-                        "additionalProperties": {
-                          "nullable": true
-                        }
-                      }
-                    },
-                    "operator_state": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {},
-                        "additionalProperties": {
-                          "nullable": true
-                        }
-                      }
-                    },
-                    "server_seq": {
-                      "type": "number"
-                    }
-                  },
-                  "required": ["collections"],
-                  "additionalProperties": {
-                    "nullable": true
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Payload inválido ou cursor `since` malformado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erro interno no sync",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/custom/sync/catalog-manifest": {
-      "get": {
-        "tags": ["custom"],
-        "description": "Manifest do catálogo oficial por idioma/recurso (sha256 por recurso) para diff incremental — RF-011 §5.5. Sempre autenticado.",
-        "parameters": [
-          {
-            "schema": {
-              "$ref": "#/components/schemas/X-Tenant"
-            },
-            "required": false,
-            "description": "Produto LouvorJA; padrão: piano.",
-            "name": "X-Tenant",
-            "in": "header"
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Manifest do catálogo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "server_time": {
-                      "type": "number"
-                    },
-                    "languages": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "object",
-                        "properties": {
-                          "albums": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": {
-                              "nullable": true
-                            }
-                          },
-                          "musics": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": {
-                              "nullable": true
-                            }
-                          },
-                          "bible_books": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": {
-                              "nullable": true
-                            }
-                          },
-                          "bible_versions": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": {
-                              "nullable": true
-                            }
-                          }
-                        },
-                        "required": [
-                          "albums",
-                          "musics",
-                          "bible_books",
-                          "bible_versions"
-                        ]
-                      }
-                    }
-                  },
-                  "required": ["server_time", "languages"],
-                  "additionalProperties": {
-                    "nullable": true
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Erro interno no manifest",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/custom/collections": {
       "get": {
         "tags": ["custom"],
@@ -2766,6 +2515,11 @@
       "put": {
         "tags": ["custom"],
         "description": "Atualiza uma coletânea customizada",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -2969,6 +2723,11 @@
       "delete": {
         "tags": ["custom"],
         "description": "Remove uma coletânea customizada (cascade em músicas)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -4214,6 +3973,11 @@
       "put": {
         "tags": ["custom"],
         "description": "Atualiza uma música customizada",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -4444,6 +4208,11 @@
       "delete": {
         "tags": ["custom"],
         "description": "Remove uma música customizada (cascade em estrofes)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -5152,6 +4921,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Upload de arquivo de mídia custom (áudio ou imagem) para uso em músicas/coletâneas",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -5605,6 +5379,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Usuário autenticado atual",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -5640,6 +5419,28 @@
                         }
                       },
                       "required": ["id_user", "email", "displayName"]
+                    },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string",
+                            "enum": ["admin", "gm"]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": ["active", "paused"]
+                          },
+                          "term_end": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": ["role", "status", "term_end"]
+                      },
+                      "default": []
                     }
                   },
                   "required": ["user"]
@@ -5668,6 +5469,11 @@
       "delete": {
         "tags": ["custom"],
         "description": "Exclui a conta do usuário autenticado. Contas com senha confirmam a senha atual. Coletâneas privadas são apagadas; as públicas ficam na comunidade sem autor.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -5927,6 +5733,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Registra uso de coletânea pública (1x por usuário×coletânea; credita +5 ao dono)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6074,6 +5885,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Posição do usuário autenticado no ranking (week|all)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6140,6 +5956,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Tarefas semanais do usuário autenticado (3 rotativas, reset domingo 00:00 UTC-3)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6212,6 +6033,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Marca tarefa semanal como concluída (idempotente; +15 na 1a vez da semana)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6290,6 +6116,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Reporta coletânea (esconde do catálogo público até revisão da curadoria)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6398,6 +6229,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Bloqueia o autor da coletânea: as coletâneas dele somem da Comunidade para quem bloqueou",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6503,6 +6339,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Lista os autores que o usuário bloqueou",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6571,6 +6412,11 @@
       "delete": {
         "tags": ["custom"],
         "description": "Desbloqueia um autor",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6617,6 +6463,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Promove faixa custom ao acervo oficial (curador; +50 pts, badge Autor Oficial, crédito permanente)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6725,6 +6576,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Notificações não lidas do usuário autenticado",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -6803,6 +6659,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Marca todas as notificações do usuário como lidas",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7137,6 +6998,356 @@
           },
           "403": {
             "description": "Sem GM role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/edits/public": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Correções em avaliação (published): sem auth, sem lyrics/timing completos, só displayName",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": false,
+            "name": "musicId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "edits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "musicId": {
+                            "type": "number"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "changedStanzas": {
+                            "type": "number"
+                          },
+                          "stale": {
+                            "type": "boolean",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "musicId",
+                          "displayName",
+                          "createdAt",
+                          "changedStanzas",
+                          "stale"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": ["edits", "nextCursor"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cursor inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/edits/{id}/public": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Detalhe público de um edit: estrofes oficial × proposta (diff)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "musicId": {
+                      "type": "number"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "stale": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "official": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lyric": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "timeEnd": {
+                            "type": "number"
+                          }
+                        },
+                        "required": ["lyric", "time"]
+                      }
+                    },
+                    "proposed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lyric": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "number"
+                          },
+                          "timeEnd": {
+                            "type": "number"
+                          }
+                        },
+                        "required": ["lyric", "time"]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "musicId",
+                    "displayName",
+                    "createdAt",
+                    "status",
+                    "stale",
+                    "official",
+                    "proposed"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/edits/{id}/promote": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Marca/desmarca edit como promovido ao catálogo (GM). Só flag: não altera o catálogo-base",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "promoted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["promoted"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Marcado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["ok"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem GM role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Edit inexistente",
             "content": {
               "application/json": {
                 "schema": {
@@ -7526,6 +7737,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Admin: lista TODOS os eventos sazonais (inclusive inativos)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7595,6 +7811,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Admin: cria evento sazonal",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7697,6 +7918,11 @@
       "put": {
         "tags": ["custom"],
         "description": "Admin: atualiza evento sazonal",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7808,6 +8034,11 @@
       "delete": {
         "tags": ["custom"],
         "description": "Admin: desativa evento sazonal (soft; histórico preservado)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7854,6 +8085,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Admin: pool ativo de tasks semanais",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7906,6 +8142,11 @@
       "put": {
         "tags": ["custom"],
         "description": "Admin: substitui o pool de tasks semanais (desativa antigas, insere novas)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -7996,6 +8237,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Admin: lista TODAS as coletâneas (públicas + privadas de qualquer dono) com owner_name",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8058,6 +8304,14 @@
                           },
                           "updated_at": {
                             "type": "string"
+                          },
+                          "moderation_state": {
+                            "type": "string",
+                            "enum": ["ativo", "desativado"]
+                          },
+                          "moderation_reason": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -8071,7 +8325,9 @@
                           "owner_name",
                           "musics_count",
                           "created_at",
-                          "updated_at"
+                          "updated_at",
+                          "moderation_state",
+                          "moderation_reason"
                         ]
                       }
                     },
@@ -8154,6 +8410,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Admin: lista TODAS as músicas custom (incl. de coletâneas privadas) com dono e coleção",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8252,6 +8513,14 @@
                           "image_url": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "moderation_state": {
+                            "type": "string",
+                            "enum": ["ativo", "desativado"]
+                          },
+                          "moderation_reason": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -8274,7 +8543,9 @@
                           "collection_visibility",
                           "audio_url",
                           "instrumental_url",
-                          "image_url"
+                          "image_url",
+                          "moderation_state",
+                          "moderation_reason"
                         ]
                       }
                     },
@@ -8357,6 +8628,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Admin: dispara sync manual do catálogo (202 assíncrono; 409 se já houver run ativo)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8366,11 +8642,6 @@
             "description": "Produto LouvorJA; padrão: piano.",
             "name": "X-Tenant",
             "in": "header"
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
           }
         ],
         "responses": {
@@ -8429,6 +8700,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Admin: status do último run de sync + histórico",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8438,11 +8714,6 @@
             "description": "Produto LouvorJA; padrão: piano.",
             "name": "X-Tenant",
             "in": "header"
-          }
-        ],
-        "security": [
-          {
-            "bearerAuth": []
           }
         ],
         "responses": {
@@ -8471,10 +8742,3964 @@
         }
       }
     },
+    "/v1/custom/campaigns": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Campanhas elegíveis (CC-23). Flag OFF ⇒ enabled:false e items:[]. Cache privado + ETag por contexto.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "placement",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "locale",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista (pode ser vazia)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignsPublicResponse"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Não modificado (validador do MESMO contexto)"
+          }
+        }
+      }
+    },
+    "/v1/custom/campaigns/{id}/dismiss": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Dispensa a campanha (por usuário + revisão). Exige sessão.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true
+                  }
+                },
+                "required": ["revision"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Dispensada"
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Campanha não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/campaigns/assets/{sha256}": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Bytes de um asset de campanha PUBLICADO (por sha256; imutável).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "required": true,
+            "name": "sha256",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Imagem"
+          },
+          "404": {
+            "description": "Não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Admin: lista campanhas do tenant.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: cria campanha (draft, revisão 1). Estado/revisão do cliente são ignorados.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "signup",
+                      "recruitment",
+                      "newsletter",
+                      "share",
+                      "news"
+                    ]
+                  },
+                  "placements": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": ["global", "regional"]
+                  },
+                  "target_locales": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 64
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "authenticated"]
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": -1000,
+                    "maximum": 1000
+                  },
+                  "starts_at": {
+                    "type": "string"
+                  },
+                  "ends_at": {
+                    "type": "string"
+                  },
+                  "cta": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": ["internal_route", "https_url"]
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "required": ["type", "target"]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "placements",
+                  "scope",
+                  "audience",
+                  "starts_at",
+                  "ends_at"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Criada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Admin: detalhe com traduções da revisão atual e lacunas.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["custom"],
+        "description": "Admin: edita (If-Match obrigatório). Revisão aprovada/publicada ⇒ nova revisão.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "signup",
+                      "recruitment",
+                      "newsletter",
+                      "share",
+                      "news"
+                    ]
+                  },
+                  "placements": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": ["global", "regional"]
+                  },
+                  "target_locales": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 64
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "authenticated"]
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": -1000,
+                    "maximum": 1000
+                  },
+                  "starts_at": {
+                    "type": "string"
+                  },
+                  "ends_at": {
+                    "type": "string"
+                  },
+                  "cta": {
+                    "type": "object",
+                    "nullable": true,
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": ["internal_route", "https_url"]
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "required": ["type", "target"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Revisão divergente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match obrigatório",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}/translations/{locale}": {
+      "put": {
+        "tags": ["custom"],
+        "description": "Admin: grava a tradução de um locale ativo (texto sem HTML).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 12
+            },
+            "required": true,
+            "name": "locale",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "body": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "cta_label": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "alt_text": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "asset_ref": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "review_status": {
+                    "type": "string",
+                    "enum": ["draft", "machine_draft", "approved"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tradução gravada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}/approve": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: aprova a revisão atual (autor≠aprovador; self_approved com 1 admin elegível).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transição aplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado não permite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Revisão divergente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lacunas de tradução/revisão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match obrigatório",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}/publish": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: publica a revisão aprovada (atômico; global exige 100% dos locales).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transição aplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado não permite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Revisão divergente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lacunas de tradução/revisão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match obrigatório",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}/pause": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: pausa (kill switch por campanha; precede qualquer janela).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transição aplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado não permite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Revisão divergente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lacunas de tradução/revisão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match obrigatório",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}/rollback": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: volta a publicar uma revisão previamente aprovada e ainda elegível.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "to_revision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true
+                  }
+                },
+                "required": ["to_revision"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Transição aplicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado não permite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Revisão divergente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lacunas de tradução/revisão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "If-Match obrigatório",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/campaigns/{id}/assets": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: upload de imagem (corpo binário). MIME REAL por magic bytes, limites de bytes/dimensões, sha256, sem SVG.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asset já existente (idempotente por sha256)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Campanha não encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Acima do limite de bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Tipo não suportado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dimensões inválidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/flags/{key}": {
+      "put": {
+        "tags": ["custom"],
+        "description": "Admin: liga/desliga uma flag da allowlist (auditado em audit_events).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "required": true,
+            "name": "key",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["enabled"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Flag atualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Chave fora da allowlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/reports": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Reporta conteúdo da comunidade (CoC §3.1). 1 report leve só avalia; 3 reportantes distintos ou 1 grave ocultam do catálogo público.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target_type": {
+                    "type": "string",
+                    "enum": ["collection", "music", "edit"]
+                  },
+                  "target_id": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "spam",
+                      "outro",
+                      "doutrina",
+                      "improprio",
+                      "copyright"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": ["target_type", "target_id", "category"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Report registrado (ou duplicado)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "duplicate": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["ok"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Categoria/motivo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "own-content | account-too-new",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Alvo não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite diário de reports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/moderation/queue": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Fila de moderação (gm|admin): prioridade grave > 3 reports > leve, depois idade; SLA 7 dias.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["collection", "music", "edit"]
+            },
+            "required": false,
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["spam", "outro", "doutrina", "improprio", "copyright"]
+            },
+            "required": false,
+            "name": "category",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fila paginada por cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem papel gm/admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/moderation/mine": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Meus pareceres (histórico próprio + decisão final quando divergiu).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Histórico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem papel gm/admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/moderation/{id}": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Detalhe do caso: conteúdo, reports (com reportante — só gm/admin), histórico do autor, item do CoC sugerido.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem papel ou impedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Caso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/moderation/{id}/decide": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Parecer: mantido|removido, justificativa ≥ 20 chars e item do CoC. Grave exige 2 GMs distintos (ou 1 admin); divergência sobe ao admin.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "coc_item": {
+                    "type": "string"
+                  }
+                },
+                "required": ["decision", "note", "coc_item"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Parecer registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem papel | conflict-of-interest | admin-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Caso não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "already-decided | already-opined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "note-too-short | invalid-coc-item | invalid-decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/content/moderation-state": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: ativa/desativa coletâneas e músicas (lote ≤ 50, motivo ≥ 10). GM só via parecer.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": ["collection", "music"]
+                        },
+                        "id": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "exclusiveMinimum": true
+                        }
+                      },
+                      "required": ["type", "id"]
+                    }
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": ["ativo", "desativado"]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["items", "state", "reason"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado atualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "updated": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["ok", "updated"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Somente admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Item não encontrado (lote revertido)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Lote ou motivo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/content/audit": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Admin: auditoria de moderação (JSON ou CSV com ?format=csv). Sem PII de reportante.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["json", "csv"]
+            },
+            "required": false,
+            "name": "format",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Auditoria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Somente admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/strikes/mine": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Banner do autor (RF-4.5): só os strikes do próprio usuário + bloqueio vigente.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Strikes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/strikes/{id}/appeal": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Recurso do autor (3/dia). Strike alheio responde 404 (sem IDOR).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": ["text"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recurso registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Strike não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já decidido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Texto curto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite diário de recursos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/strikes": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Admin: fila de strikes/recursos (filtros level, status). Banimento vai ao Ezequias.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "required": false,
+            "name": "level",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": ["active", "appealed", "revoked", "upheld"]
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Strikes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Somente admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/admin/strikes/{id}/decide": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin decide o recurso: mantido | revogado (restaura conteúdo e zera o strike).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": ["mantido", "revogado"]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": ["decision", "note"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decidido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Somente admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Strike não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já decidido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nota curta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/moderation/reports/{id}/bad-faith": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Má-fé do reportante (RF-4.4): admin sozinho ou 2 GMs distintos → strike no reportante. 1 GM = 202 pendente.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": ["note"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Efetivado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Aguardando o 2º GM",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem papel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Report não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já decidido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nota curta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/governance/overview": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Admin: 12 cadeiras, carga por GM e alertas (fila >7d, quadro <7, GM inativo 30d).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visão geral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Somente admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/governance/roles": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Admin: conceder/pausar/revogar/renovar GM (motivo ≥ 10, teto 12 → 409). Nunca concede admin.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": ["gm", "admin"]
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": ["grant", "pause", "revoke", "renew"]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["email", "role", "action", "reason"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aplicado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Somente admin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuário ou papel não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Teto de 12 GMs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo curto ou papel não permitido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/transparency/monthly": {
+      "get": {
+        "tags": ["custom"],
+        "description": "PÚBLICO: agregado mensal da moderação. Sem reportante, e-mail ou nome.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agregado do mês",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/sync": {
+      "post": {
+        "tags": ["custom"],
+        "description": "Sync batch LWW (P3) com diff incremental PG-054: `since` = cursor opaco (seq server-side por usuário). Ausente ⇒ envelope v1 byte-compatível (A7/RF-016); malformado ⇒ 400 (C-04). Sempre autenticado.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "collections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "client_uuid": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "description": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 2000
+                        },
+                        "author_name": {
+                          "type": "string",
+                          "nullable": true,
+                          "maxLength": 200
+                        },
+                        "musics": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "client_uuid": {
+                                "type": "string",
+                                "minLength": 8,
+                                "maxLength": 64
+                              },
+                              "name": {
+                                "type": "string",
+                                "nullable": true,
+                                "maxLength": 300
+                              },
+                              "lyric": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "auxiliary_lyric": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "duration": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "official_music_id": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "lyrics": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "lyric": {
+                                      "type": "string"
+                                    },
+                                    "aux_lyric": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "time": {
+                                      "type": "string",
+                                      "default": "00:00"
+                                    },
+                                    "instrumental_time": {
+                                      "type": "string",
+                                      "default": "00:00"
+                                    },
+                                    "show_slide": {
+                                      "type": "integer",
+                                      "default": 1
+                                    },
+                                    "order": {
+                                      "type": "integer",
+                                      "default": 0
+                                    }
+                                  },
+                                  "required": ["lyric"]
+                                },
+                                "maxItems": 200
+                              },
+                              "updated_at": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "deleted_at": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              }
+                            },
+                            "required": ["client_uuid", "updated_at"]
+                          },
+                          "maxItems": 2000
+                        },
+                        "updated_at": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deleted_at": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        }
+                      },
+                      "required": ["client_uuid", "name", "updated_at"]
+                    },
+                    "maxItems": 500
+                  },
+                  "operator_state": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "client_uuid": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 64
+                        },
+                        "namespace": {
+                          "type": "string",
+                          "enum": [
+                            "liturgy",
+                            "scheduled",
+                            "stage",
+                            "timer",
+                            "prefs"
+                          ]
+                        },
+                        "key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "value_json": {
+                          "type": "string",
+                          "maxLength": 1000000
+                        },
+                        "updated_at": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deleted_at": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "client_uuid",
+                        "namespace",
+                        "key",
+                        "value_json",
+                        "updated_at"
+                      ]
+                    },
+                    "maxItems": 500
+                  },
+                  "since": {
+                    "type": "string",
+                    "pattern": "^\\d{1,19}$"
+                  }
+                },
+                "required": ["collections"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Envelope de sincronização",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "operator_state": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "server_seq": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["collections"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido ou cursor `since` malformado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "publish-suspended: strike nível 2/3 bloqueia a escrita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno no sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/custom/sync/catalog-manifest": {
+      "get": {
+        "tags": ["custom"],
+        "description": "Manifest do catálogo oficial por idioma/recurso (sha256 por recurso) para diff incremental — RF-011 §5.5. Sempre autenticado.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/X-Tenant"
+            },
+            "required": false,
+            "description": "Produto LouvorJA; padrão: piano.",
+            "name": "X-Tenant",
+            "in": "header"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Manifest do catálogo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "server_time": {
+                      "type": "number"
+                    },
+                    "languages": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "albums": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          },
+                          "musics": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          },
+                          "bible_books": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          },
+                          "bible_versions": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "required": [
+                          "albums",
+                          "musics",
+                          "bible_books",
+                          "bible_versions"
+                        ]
+                      }
+                    }
+                  },
+                  "required": ["server_time", "languages"],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno no manifest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error"]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/custom/admin/community/review": {
       "post": {
         "tags": ["custom"],
         "description": "Aprova/rejeita cadastro da comunidade na sheet real (linha física ≥2). Gate COMMUNITY_REVIEWER_EMAILS fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8690,6 +12915,11 @@
     "/v1/custom/admin/members": {
       "get": {
         "tags": ["custom"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8826,6 +13056,11 @@
       },
       "post": {
         "tags": ["custom"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -8992,6 +13227,11 @@
     "/v1/custom/admin/members/:memberId": {
       "patch": {
         "tags": ["custom"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -9376,6 +13616,11 @@
       "get": {
         "tags": ["custom"],
         "description": "Perfil completo do membro autenticado (inclui status e review_note)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -9458,6 +13703,11 @@
       "patch": {
         "tags": ["custom"],
         "description": "Edita o próprio perfil (name/bio/github/instagram). Em status=revisao, salvar volta a pendente e limpa review_note.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -9574,6 +13824,11 @@
       "post": {
         "tags": ["custom"],
         "description": "Upload de avatar (jpg/png/webp, ≤2MB). Grava em media/custom e atualiza avatar_url.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -9698,6 +13953,11 @@
       "post": {
         "tags": ["custom"],
         "description": "GM: envia 'defina sua senha' a aprovados sem conta/convite. Idempotente (invite_sent_at).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -9816,6 +14076,11 @@
       "get": {
         "tags": ["institutions"],
         "description": "Lista instituições (paginado, filtros type/parent/country/status/q). Gate ADMIN_EMAILS fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -10061,6 +14326,11 @@
       "post": {
         "tags": ["institutions"],
         "description": "Cria instituição. public_id gerado server-side (128 bits, imutável).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -10243,6 +14513,11 @@
       "get": {
         "tags": ["institutions"],
         "description": "Catálogo de tipos + vínculos pai→filho ativos (hierarquia em DADO).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Tipos e vínculos",
@@ -10365,6 +14640,11 @@
       "post": {
         "tags": ["institutions"],
         "description": "Cria tipo de instituição (DADO — slug imutável).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -10511,6 +14791,11 @@
       "patch": {
         "tags": ["institutions"],
         "description": "Altera label/ativo do tipo (slug é imutável).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -10647,6 +14932,11 @@
       "post": {
         "tags": ["institutions"],
         "description": "Cria vínculo pai→filho permitido (exceções/vínculos diretos = DADO).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -10798,6 +15088,11 @@
       "get": {
         "tags": ["institutions"],
         "description": "Detalhe + ascendência (em public_ids) até a raiz.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -10995,6 +15290,11 @@
       "patch": {
         "tags": ["institutions"],
         "description": "Edição limitada: name/country_code/status. public_id/type_id/path/id_institution no body ⇒ 400 (imutáveis).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -11189,6 +15489,11 @@
       "get": {
         "tags": ["institutions"],
         "description": "Subárvore por prefixo de path (depth default 1, máx 10).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -11445,6 +15750,11 @@
       "get": {
         "tags": ["institutions"],
         "description": "Histórico append-only de mudanças (paginado).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -11619,6 +15929,11 @@
       "post": {
         "tags": ["institutions"],
         "description": "Re-vinculação explícita: valida par de tipos, anti-ciclo, max_depth; recalcula path do nó + descendentes em transação única.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -11820,6 +16135,11 @@
       "get": {
         "tags": ["geo"],
         "description": "Agregado de audiência por país (30d default). Gate ADMIN_EMAILS fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -11913,6 +16233,11 @@
       "get": {
         "tags": ["geo"],
         "description": "Séries temporais do dashboard (visitas/downloads/assinantes) por período. Gate ADMIN_EMAILS fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -12048,6 +16373,11 @@
       "get": {
         "tags": ["telemetry"],
         "description": "Dispositivos online (último sinal há até 11 min). Gate ADMIN_EMAILS fail-closed.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -12242,6 +16572,11 @@
       "get": {
         "tags": ["telemetry"],
         "description": "Resumo do histórico de presença (até 90 dias). Gate ADMIN_EMAILS.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -12355,6 +16690,11 @@
       "get": {
         "tags": ["telemetry"],
         "description": "Ranking de dispositivos no período (igreja, distrito, cidade, UF, país, SO).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -12469,6 +16809,11 @@
       "get": {
         "tags": ["telemetry"],
         "description": "Pontos do mapa (país): verde=online agora, cinza=viu no período e offline.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -12773,6 +17118,11 @@
       "get": {
         "summary": "Lista tickets do tenant da identidade",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Tickets do tenant",
@@ -12858,6 +17208,11 @@
       "post": {
         "summary": "Cria ticket no tenant da identidade (tenant nunca vem do client)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -12966,6 +17321,11 @@
       "get": {
         "summary": "Detalhe do ticket (isolamento: outro tenant = 404)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -13046,6 +17406,11 @@
       "get": {
         "summary": "Histórico de mensagens do ticket",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -13157,6 +17522,11 @@
       "post": {
         "summary": "Responde ticket (mensagem imutável atribuída)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -13277,6 +17647,11 @@
       "get": {
         "summary": "Fila de triage_requests (admin)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Fila",
@@ -13369,6 +17744,11 @@
       "get": {
         "summary": "Detalhe da solicitação de triage, incluindo diagnóstico (admin)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -13449,6 +17829,11 @@
       "post": {
         "summary": "Converte solicitação em ticket do tenant (auditoria obrigatória)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -13643,6 +18028,11 @@
       "post": {
         "summary": "Sugestão IA fail-closed (R1 FAQ global; sempre requer revisão humana)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -13742,6 +18132,11 @@
       "patch": {
         "summary": "Transição de status com reopen (audit)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "schema": {
@@ -13850,6 +18245,11 @@
       "post": {
         "summary": "Dispara job de escalada P1 SLA (admin; cron externo)",
         "tags": ["tickets"],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Quantidade escalada",
@@ -13885,356 +18285,6 @@
           },
           "403": {
             "description": "Erro",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/custom/edits/public": {
-      "get": {
-        "tags": ["custom"],
-        "description": "Correções em avaliação (published): sem auth, sem lyrics/timing completos, só displayName",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": false,
-            "name": "cursor",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50,
-              "default": 20
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "exclusiveMinimum": true
-            },
-            "required": false,
-            "name": "musicId",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/X-Tenant"
-            },
-            "required": false,
-            "description": "Produto LouvorJA; padrão: piano.",
-            "name": "X-Tenant",
-            "in": "header"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Página",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "edits": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "number"
-                          },
-                          "musicId": {
-                            "type": "number"
-                          },
-                          "displayName": {
-                            "type": "string"
-                          },
-                          "createdAt": {
-                            "type": "string"
-                          },
-                          "changedStanzas": {
-                            "type": "number"
-                          },
-                          "stale": {
-                            "type": "boolean",
-                            "nullable": true
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "musicId",
-                          "displayName",
-                          "createdAt",
-                          "changedStanzas",
-                          "stale"
-                        ]
-                      }
-                    },
-                    "nextCursor": {
-                      "type": "string",
-                      "nullable": true
-                    }
-                  },
-                  "required": ["edits", "nextCursor"]
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Cursor inválido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/custom/edits/{id}/promote": {
-      "post": {
-        "tags": ["custom"],
-        "description": "Marca/desmarca edit como promovido ao catálogo (GM). Só flag: não altera o catálogo-base",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/X-Tenant"
-            },
-            "required": false,
-            "description": "Produto LouvorJA; padrão: piano.",
-            "name": "X-Tenant",
-            "in": "header"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "promoted": {
-                    "type": "boolean"
-                  }
-                },
-                "required": ["promoted"]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Marcado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": ["ok"]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Não autenticado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Sem GM role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Edit inexistente",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["error"]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/custom/edits/{id}/public": {
-      "get": {
-        "tags": ["custom"],
-        "description": "Detalhe público de um edit: estrofes oficial × proposta (diff)",
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/X-Tenant"
-            },
-            "required": false,
-            "description": "Produto LouvorJA; padrão: piano.",
-            "name": "X-Tenant",
-            "in": "header"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Detalhe",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "number"
-                    },
-                    "musicId": {
-                      "type": "number"
-                    },
-                    "displayName": {
-                      "type": "string"
-                    },
-                    "createdAt": {
-                      "type": "string"
-                    },
-                    "status": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "stale": {
-                      "type": "boolean",
-                      "nullable": true
-                    },
-                    "official": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "lyric": {
-                            "type": "string"
-                          },
-                          "time": {
-                            "type": "number"
-                          },
-                          "timeEnd": {
-                            "type": "number"
-                          }
-                        },
-                        "required": ["lyric", "time"]
-                      }
-                    },
-                    "proposed": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "lyric": {
-                            "type": "string"
-                          },
-                          "time": {
-                            "type": "number"
-                          },
-                          "timeEnd": {
-                            "type": "number"
-                          }
-                        },
-                        "required": ["lyric", "time"]
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "musicId",
-                    "displayName",
-                    "createdAt",
-                    "status",
-                    "stale",
-                    "official",
-                    "proposed"
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Inexistente",
             "content": {
               "application/json": {
                 "schema": {
