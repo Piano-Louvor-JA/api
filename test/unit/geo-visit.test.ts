@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   checkRateLimit,
@@ -128,22 +128,45 @@ describe("geo-visit (telemetria v2)", () => {
   });
 
   it("RF-A2: getGeoStats agrega por país e reflete GEO_SALT (salted/unsalted)", async () => {
-    const base = { ip: "10.0.0.1", salt: "" };
-    await recordVisit({ ...base, country: "BR", ua: "u1", day: "2026-11-18" });
-    await recordVisit({ ...base, country: "US", ua: "u2", day: "2026-11-19" });
-    await recordVisit({ ...base, country: "BR", ua: "u3", day: "2026-11-19" });
+    // Relógio fixado: as datas do teste (2026-11-18/19) ficam dentro da janela de
+    // 30 dias; sem isso o teste apodrece com o tempo real (vermelho em staging limpo).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T12:00:00.000Z"));
+    try {
+      const base = { ip: "10.0.0.1", salt: "" };
+      await recordVisit({
+        ...base,
+        country: "BR",
+        ua: "u1",
+        day: "2026-11-18",
+      });
+      await recordVisit({
+        ...base,
+        country: "US",
+        ua: "u2",
+        day: "2026-11-19",
+      });
+      await recordVisit({
+        ...base,
+        country: "BR",
+        ua: "u3",
+        day: "2026-11-19",
+      });
 
-    resetGeoVisitStateForTests();
-    const stats = await getGeoStats(30);
-    expect(stats.totalVisits).toBe(3);
-    expect(stats.days).toBe(30);
-    expect(stats.countries[0]).toEqual({ country: "BR", visits: 2 });
-    expect(stats.countries[1]).toEqual({ country: "US", visits: 1 });
-    expect(stats.telemetryMode).toBe("unsalted");
+      resetGeoVisitStateForTests();
+      const stats = await getGeoStats(30);
+      expect(stats.totalVisits).toBe(3);
+      expect(stats.days).toBe(30);
+      expect(stats.countries[0]).toEqual({ country: "BR", visits: 2 });
+      expect(stats.countries[1]).toEqual({ country: "US", visits: 1 });
+      expect(stats.telemetryMode).toBe("unsalted");
 
-    process.env.GEO_SALT = "abc";
-    resetGeoVisitStateForTests();
-    expect((await getGeoStats(30)).telemetryMode).toBe("salted");
-    delete process.env.GEO_SALT;
+      process.env.GEO_SALT = "abc";
+      resetGeoVisitStateForTests();
+      expect((await getGeoStats(30)).telemetryMode).toBe("salted");
+      delete process.env.GEO_SALT;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

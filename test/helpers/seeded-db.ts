@@ -49,7 +49,11 @@ export async function setupSeededDb(): Promise<SeededDb> {
     INSERT INTO musics (id_music, name, id_file_image, id_file_music, id_file_instrumental_music, id_language) VALUES
       (1,'Musica Um',1,2,3,'pt'),
       (30,'Musica Cheia',1,2,3,'pt'),
-      (31,'Musica Nula',NULL,NULL,NULL,'pt');
+      (31,'Musica Nula',NULL,NULL,NULL,'pt'),
+      (2,'Musica Dois',1,2,3,'pt'),
+      (3,'Musica Tres',1,2,3,'pt'),
+      (4,'Musica Quatro',1,2,3,'pt'),
+      (5,'Musica Cinco',1,2,3,'pt');
 
     INSERT INTO lyrics (id_lyric, id_music, lyric, aux_lyric, id_file_image, time, instrumental_time, show_slide, "order", id_language) VALUES
       (1,1,'Solo ao Deus de Israel','aux',1,'00:10','00:12',1,1,'pt'),
