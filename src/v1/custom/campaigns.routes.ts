@@ -79,10 +79,7 @@ campaignsRoutes.onError((e, c) => {
   ) {
     return c.json({ error: "JSON inválido" }, 400);
   }
-  console.error(
-    "[campaigns] erro não tratado:",
-    e instanceof Error ? e.message : "?",
-  );
+  console.error("[campaigns] erro não tratado:", e.message);
   return c.json({ error: "Erro interno" }, 500);
 });
 

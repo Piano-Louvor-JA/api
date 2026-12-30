@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * CLI set-flag (ADDENDUM ADR-02/ADR-01): "Sem bypass por CLI". O operador
@@ -142,5 +142,91 @@ describe("CLI flag set", () => {
   it("get mostra estado atual sem exigir ator", () => {
     expect(run(["get", "community_campaigns_enabled"], o)).toBe(0);
     expect(out.join("\n")).toMatch(/off/i);
+  });
+
+  it("get ON, set off e falha de persistência", () => {
+    installF5Roles(getDb());
+    const uid = (
+      getDb()
+        .prepare("SELECT id_user FROM custom_users WHERE email=?")
+        .get("op@test.local") as { id_user: number }
+    ).id_user;
+    addRole(getDb(), uid, "admin");
+    expect(
+      run(
+        [
+          "set",
+          "community_campaigns_enabled",
+          "on",
+          "--actor-email",
+          "op@test.local",
+        ],
+        o,
+      ),
+    ).toBe(0);
+    resetFlagCacheForTests();
+    expect(run(["get", "community_campaigns_enabled"], o)).toBe(0);
+    expect(out.join("\n")).toMatch(/ON/);
+    expect(
+      run(
+        [
+          "set",
+          "community_campaigns_enabled",
+          "off",
+          "--actor-email",
+          "op@test.local",
+          "--tenant",
+          "piano",
+        ],
+        o,
+      ),
+    ).toBe(0);
+    getDb().exec("DROP TABLE audit_events");
+    expect(
+      run(
+        [
+          "set",
+          "community_campaigns_enabled",
+          "on",
+          "--actor-email",
+          "op@test.local",
+        ],
+        o,
+      ),
+    ).toBe(1);
+    expect(out.join("\n")).toMatch(/Falha ao persistir/);
+  });
+});
+
+describe("CLI flag entrypoint", () => {
+  it("roda o bloco principal, imprime e encerra", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "flag-entry-"));
+    process.env.DB_PATH = join(dir, "t.db");
+    const prev = process.argv;
+    const exit = vi
+      .spyOn(process, "exit")
+      .mockImplementation((() => undefined) as never);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const flagPath = join(process.cwd(), "src/cli/flag.ts");
+    process.argv = [
+      process.execPath,
+      flagPath,
+      "get",
+      "community_campaigns_enabled",
+    ];
+    vi.resetModules();
+    try {
+      await import("../../src/cli/flag.js");
+      expect(exit).toHaveBeenCalled();
+      expect(log.mock.calls.flat().join("\n")).toMatch(
+        /OFF|ON|community_campaigns/,
+      );
+    } finally {
+      process.argv = prev;
+      exit.mockRestore();
+      log.mockRestore();
+      closeDb();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

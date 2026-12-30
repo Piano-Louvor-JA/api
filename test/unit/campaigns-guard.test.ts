@@ -122,6 +122,9 @@ describe("campaignsAdminGuard", () => {
     installF5Roles(getDb());
     addRole(getDb(), 10, "admin", { tenant: "piano" });
     expect((await call(appFor(adm))).status).toBe(403);
+    delete process.env.ADMIN_EMAILS;
+    expect((await call(appFor(adm))).status).toBe(403);
+    process.env.ADMIN_EMAILS = "adm@test.local";
   });
 
   it("falha técnica na consulta nega (nunca 2xx) e não vaza detalhe", async () => {
@@ -138,6 +141,49 @@ describe("campaignsAdminGuard", () => {
     const res = await call(appFor(adm));
     expect(res.status).toBe(403);
     expect(await res.text()).not.toContain("boom");
+  });
+
+  it("countEligibleAdmins: sem F5, allowlist vazia, falha e contagem", async () => {
+    const { countEligibleAdmins } = await import(
+      "../../src/v1/custom/campaigns.guard.js"
+    );
+    expect(countEligibleAdmins(getDb(), "piano")).toBeNull();
+    installF5Roles(getDb());
+    process.env.ADMIN_EMAILS = "";
+    expect(countEligibleAdmins(getDb(), "piano")).toBe(0);
+    process.env.ADMIN_EMAILS = "adm@test.local";
+    getDb()
+      .prepare(
+        "INSERT INTO custom_users (email, password_hash, display_name) VALUES ('adm@test.local','x','adm')",
+      )
+      .run();
+    const uid = (
+      getDb()
+        .prepare("SELECT id_user FROM custom_users WHERE email=?")
+        .get("adm@test.local") as { id_user: number }
+    ).id_user;
+    addRole(getDb(), uid, "admin");
+    expect(countEligibleAdmins(getDb(), "piano")).toBe(1);
+    getDb().exec("DROP TABLE community_roles");
+    expect(countEligibleAdmins(getDb(), "piano")).toBeNull();
+    installF5Roles(getDb());
+    const db = getDb();
+    const orig = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+      if (String(sql).includes("COUNT(DISTINCT cr.user_id)"))
+        throw new Error("admins");
+      return orig(sql);
+    }) as never);
+    expect(countEligibleAdmins(db, "piano")).toBeNull();
+  });
+
+  it("guard: getDb lançando => 403", async () => {
+    installF5Roles(getDb());
+    addRole(getDb(), 10, "admin", { tenant: "piano" });
+    closeDb();
+    const res = await call(appFor(adm));
+    expect(res.status).toBe(403);
+    initDb();
   });
 
   it("negativas têm corpo uniforme", async () => {

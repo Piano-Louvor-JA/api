@@ -83,4 +83,26 @@ describe("edits-validate › parseSlides", () => {
     ]);
     expect(parseSlides(big).ok).toBe(false);
   });
+
+  it("rejeita número não finito, tipo inválido e item nulo", () => {
+    expect(
+      parseSlides(JSON.stringify([{ lyric: "x", time: Number.NaN }])).ok,
+    ).toBe(false);
+    expect(
+      parseSlides(
+        JSON.stringify([{ lyric: "x", time: Number.POSITIVE_INFINITY }]),
+      ).ok,
+    ).toBe(false);
+    expect(parseSlides(JSON.stringify([{ lyric: "x", time: -1 }])).ok).toBe(
+      false,
+    );
+    expect(parseSlides(JSON.stringify([{ lyric: "x", time: true }])).ok).toBe(
+      false,
+    );
+    expect(parseSlides(JSON.stringify([null])).ok).toBe(false);
+    expect(parseSlides(JSON.stringify(["nao-objeto"])).ok).toBe(false);
+    expect(
+      parseSlides(JSON.stringify([{ lyric: "x", time: "nao-e-tempo" }])).ok,
+    ).toBe(false);
+  });
 });

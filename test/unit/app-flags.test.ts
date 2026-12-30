@@ -151,6 +151,12 @@ describe("appFlags", () => {
     expect(flags.getFlag("piano", KEY)).toBe(false);
   });
 
+  it("sem banco aberto => OFF (fail-closed)", () => {
+    closeDb();
+    expect(flags.getFlag("piano", KEY)).toBe(false);
+    initDb();
+  });
+
   it("valor inválido no banco (não 0/1) => OFF", () => {
     getDb().exec("DROP TABLE app_flags");
     getDb().exec(

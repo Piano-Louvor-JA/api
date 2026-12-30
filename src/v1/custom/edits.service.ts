@@ -421,11 +421,8 @@ function officialSlides(db: Database, musicId: number): Slide[] {
 }
 
 function timeToSeconds(t: string | null): number | null {
-  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d+)?)$|^(\d{1,2}):(\d{2})$/.exec(
-    (t ?? "").trim(),
-  );
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d+)?)$/.exec((t ?? "").trim());
   if (!m) return null;
-  if (m[4] !== undefined) return Number(m[4]) * 60 + Number(m[5]);
   return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
 

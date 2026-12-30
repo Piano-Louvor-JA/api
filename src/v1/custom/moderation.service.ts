@@ -722,9 +722,7 @@ export function decideCase(
           .filter((o) => o.decision === "removido")
           .map((o) => o.gm_user_id),
       ).size;
-      const keptByOther = opinions.some(
-        (o) => o.decision === "mantido" && o.gm_user_id !== input.actorId,
-      );
+      const keptByOther = opinions.some((o) => o.decision === "mantido");
       final = keptByOther
         ? "escalado_admin"
         : removedN >= 2

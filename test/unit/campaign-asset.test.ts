@@ -82,4 +82,87 @@ describe("campaignAsset.inspectImage", () => {
     expect(inspectImage(Buffer.from([0x89, 0x50, 0x4e, 0x47])).ok).toBe(false);
     expect(inspectImage(Buffer.from([0xff, 0xd8, 0xff])).ok).toBe(false);
   });
+
+  it("JPEG com marcador RST e segmento curto demais", () => {
+    const withRst = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xd0]),
+      Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08]),
+      Buffer.from([0x00, 0x64, 0x00, 0xc8]),
+      Buffer.from([0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]),
+    ]);
+    const ok = inspectImage(withRst);
+    expect(ok.ok && [ok.width, ok.height]).toEqual([200, 100]);
+    const badMarker = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x11,
+    ]);
+    expect(inspectImage(badMarker).ok).toBe(false);
+    const shortLen = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    const r = inspectImage(shortLen);
+    expect(!r.ok && r.reason).toBe("corrupt");
+  });
+
+  it("WebP VP8 e VP8L válidos; formato desconhecido é corrupto", () => {
+    const vp8 = Buffer.alloc(30);
+    vp8.write("RIFF", 0, "ascii");
+    vp8.writeUInt32LE(22, 4);
+    vp8.write("WEBPVP8 ", 8, "ascii");
+    vp8.writeUInt16LE(320, 26);
+    vp8.writeUInt16LE(180, 28);
+    const a = inspectImage(vp8);
+    expect(a.ok && a.mime).toBe("image/webp");
+    expect(a.ok && [a.width, a.height]).toEqual([320, 180]);
+
+    const vp8l = Buffer.alloc(30);
+    vp8l.write("RIFF", 0, "ascii");
+    vp8l.writeUInt32LE(22, 4);
+    vp8l.write("WEBPVP8L", 8, "ascii");
+    vp8l[20] = 0x2f;
+    // width-1 = 99, height-1 = 49
+    vp8l.writeUInt32LE(99 | (49 << 14), 21);
+    const b = inspectImage(vp8l);
+    expect(b.ok && [b.width, b.height]).toEqual([100, 50]);
+
+    const unknown = Buffer.alloc(30);
+    unknown.write("RIFF", 0, "ascii");
+    unknown.write("WEBPXXXX", 8, "ascii");
+    const c = inspectImage(unknown);
+    expect(!c.ok && c.reason).toBe("corrupt");
+  });
+
+  it("leitura que estoura o buffer vira corrupt", () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
+    const r = inspectImage(jpeg);
+    expect(r.ok).toBe(false);
+  });
+
+  it("JPEG com marcador fora de 0xFF e segmento curto no meio da varredura", () => {
+    const bad = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x02, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00,
+    ]);
+    expect(inspectImage(bad).ok).toBe(false);
+    const short = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ]);
+    const r = inspectImage(short);
+    expect(!r.ok && r.reason).toBe("corrupt");
+  });
+
+  it("exceção na leitura das dimensões vira corrupt", () => {
+    const fake = {
+      length: 20,
+      0: 0xff,
+      1: 0xd8,
+      2: 0xff,
+      subarray: () => Buffer.alloc(0),
+      toString: () => "",
+      readUInt16BE: () => {
+        throw new Error("jpeg");
+      },
+    };
+    const r = inspectImage(fake as unknown as Buffer);
+    expect(!r.ok && r.reason).toBe("corrupt");
+  });
 });

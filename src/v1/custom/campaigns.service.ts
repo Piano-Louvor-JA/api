@@ -113,8 +113,8 @@ function audit(
     actor,
     action,
     `campaign:${campaignId}`,
-    before === undefined ? null : JSON.stringify(before),
-    after === undefined ? null : JSON.stringify(after),
+    JSON.stringify(before ?? null),
+    JSON.stringify(after),
   );
 }
 
@@ -370,7 +370,7 @@ export function updateCampaign(
         merged.scope === "regional" ? parseLocales(merged.target_locales) : [],
       ),
       merged.audience,
-      merged.priority ?? 0,
+      patch.priority ?? row.priority,
       iso(merged.starts_at),
       iso(merged.ends_at),
       cta?.type ?? null,
