@@ -37,7 +37,7 @@
     "@sentry/node": "^11.29.0",
     "better-sqlite3": "^13.2.0",
     "firebase-admin": "^14.7.0",
-    "hono": "^4.13.24",
+    "hono": "^4.13.27",
     "kysely": "^0.29.10",
     "nodemailer": "^10.6.6",
     "prom-client": "^15.1.3",
