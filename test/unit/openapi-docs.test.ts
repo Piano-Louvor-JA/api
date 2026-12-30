@@ -62,7 +62,9 @@ describe("OpenAPI Docs", () => {
     // SPEC-F5 A4: +5 (GET /strikes/mine; POST /strikes/{id}/appeal; GET /admin/strikes;
     //   POST /admin/strikes/{id}/decide; POST /moderation/reports/{id}/bad-faith) → 82
     // SPEC-F5 A5: +3 (GET /governance/overview; POST /governance/roles; GET /transparency/monthly) → 85
-    expect(customOperations).toHaveLength(85);
+    // SPEC community-banner-carousel v1.0.0 B1 + ADDENDUM v1.0.1: +14 rotas
+    // campanhas (3 públicas + 10 admin campanhas + 1 flag admin) → 99
+    expect(customOperations).toHaveLength(99);
     for (const operation of customOperations) {
       expect(operation.parameters).toContainEqual(
         expect.objectContaining({ in: "header", name: "X-Tenant" }),
