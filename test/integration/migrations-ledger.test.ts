@@ -111,13 +111,29 @@ describe("migration ledger", () => {
     db.close();
   });
 
-  it.each(downs)("T4b: banco sem ledger após %s é recusado", (file) => {
-    const db = fresh();
-    down(db, file);
-    db.exec("DROP TABLE schema_migrations");
-    expect(() => runMigrations(db, MIG)).toThrow(/sentinela ausente/);
-    expect(ledger(db)).toEqual([]);
-    db.close();
+  // Só as legadas (< 053): elas formam o baseline exigido de um banco sem ledger.
+  it.each(downs.filter((f) => f < "053"))(
+    "T4b: banco sem ledger após %s é recusado",
+    (file) => {
+      const db = fresh();
+      down(db, file);
+      db.exec("DROP TABLE schema_migrations");
+      expect(() => runMigrations(db, MIG)).toThrow(/sentinela ausente/);
+      expect(ledger(db)).toEqual([]);
+      db.close();
+    },
+  );
+
+  it("T4c: banco da 1.25.0 (sem ledger e sem a 053) recebe só a 053", () => {
+    withSeededFileDb(() => {
+      const before = snapshot();
+      down(getDb(), "053_raffles.down.sql");
+      getDb().exec("DROP TABLE schema_migrations");
+      initDb();
+      expect(snapshot()).toEqual(before);
+      expect(ledger(getDb())).toEqual(ups);
+      expect(objects(getDb())).toContain("table:raffle_sessions");
+    });
   });
 
   it("T6: erro em migration >= 053 aborta e não registra", () => {
