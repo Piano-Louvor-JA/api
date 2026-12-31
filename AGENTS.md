@@ -56,8 +56,12 @@ npm test             # vitest run
 npm run build        # tsc -b
 ```
 
-CI repeats `validate:pr`. If the remote is red, the branch is broken — fix it
-before asking for review.
+CI repeats `validate:pr` plus a Docker build + smoke test, all in parallel. If the
+remote is red, the branch is broken — fix it before asking for review.
+
+There is no coverage target: keep the suite essential. Add tests for real bugs or for
+what protects users (auth, permissions, tenants, privacy, sync, Bible per language,
+catalog contract).
 
 Hooks (Husky + lint-staged) run on commit and format staged files only. Run them
 normally. `--no-verify` only when the hook itself is broken, and say so in the

@@ -77,8 +77,11 @@ Roda automaticamente ao `git push`. Validacão completa:
 Roda em todo PR para `staging` e `main`:
 - Lint & Format (Biome CI mode)
 - Type Check
-- Tests + Coverage
-- Docker Build
+- Tests (suíte essencial)
+- Docker Build + Smoke
+- Security Audit
+
+Os jobs rodam em paralelo e terminam no `Quality Gate`.
 
 ### 4. Code Review
 - Mínimo 1 approval necessário
@@ -91,15 +94,19 @@ npm run lint         # biome check src/ test/
 npm run lint:fix     # biome check --write src/ test/
 npm run typecheck    # tsc --noEmit
 npm run test         # vitest run
-npm run test:coverage # vitest run --coverage
+npm run test:coverage # vitest run --coverage (só consulta, sem meta)
 npm run validate:pr  # tudo junto (lint + typecheck + test)
 ```
 
 ## Testes
 
 - Framework: **Vitest**
-- Cobertura mínima exigida em novas features
-- Execute: `npm run test:coverage`
+- **Sem meta de cobertura.** A suíte é essencial: não crie teste para subir percentual
+- Crie teste para bug real ou para o que protege o usuário: login e sessão, permissões
+  e isolamento entre tenants, privacidade/LGPD, moderação, sincronização, Bíblia por
+  idioma, contrato do catálogo, uploads, palco/controle remoto e migrations
+- Os arquivos rodam em paralelo: use banco e pasta temporária próprios (`os.tmpdir()`),
+  nunca grave em `data/` ou `media/`
 
 ### Estrutura
 

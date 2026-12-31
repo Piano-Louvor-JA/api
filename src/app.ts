@@ -41,6 +41,7 @@ import {
   registerPalcoWs,
   setPalcoWs,
 } from "./v1/palco/palco.routes.js";
+import { rafflesRoutes } from "./v1/raffles/raffles.routes.js";
 import { remoteRoutes } from "./v1/remote/remote.routes.js";
 import { telemetryRoutes } from "./v1/telemetry/telemetry.routes.js";
 // Central de Tickets (B1)
@@ -140,6 +141,11 @@ export function createApp() {
     [
       /^\/palco(\/|$)/,
       "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws: wss:",
+    ],
+    [
+      // Cadastro do sorteio online: página própria, sem nada inline.
+      /^\/sorteio\//,
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
     ],
     [
       /^\/doc$/,
@@ -266,6 +272,13 @@ export function createApp() {
   app.use("/palco/", serveStatic({ root: "./static", index: "index.html" }));
   app.use("/palco/*", serveStatic({ root: "./static" }));
 
+  // Cadastro do sorteio online (QR Code): a página lê o código da própria URL.
+  app.use("/sorteio/assets/*", serveStatic({ root: "./static" }));
+  app.get(
+    "/sorteio/:code",
+    serveStatic({ path: "./static/sorteio/index.html" }),
+  );
+
   // Anexar roteadores Zod V1
   app.route("/v1/musics", musicsRoutes);
   app.route("/v1/albums", albumsRoutes);
@@ -276,6 +289,7 @@ export function createApp() {
   app.route("/v1/catalog", catalogRoutes);
   app.route("/v1/liturgy", liturgyRoutes);
   app.route("/v1/remote", remoteRoutes);
+  app.route("/v1/raffles", rafflesRoutes);
   app.use("/v1/custom/*", tenantMiddleware);
   app.route("/v1/custom", customRoutes);
   app.route("/v1/custom", syncRoutes);
