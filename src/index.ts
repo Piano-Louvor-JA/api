@@ -68,6 +68,18 @@ try {
   console.error("[roles] job de mandato não iniciou (não-fatal):", e);
 }
 
+// Sorteio online: dados pessoais vencidos (24 h) não ficam no banco (não-fatal).
+const { purgeExpiredRaffles } = await import("./v1/raffles/raffles.service.js");
+const purgeRaffles = () => {
+  try {
+    purgeExpiredRaffles();
+  } catch (e) {
+    console.error("[raffles] limpeza falhou (não-fatal):", e);
+  }
+};
+purgeRaffles();
+setInterval(purgeRaffles, 10 * 60 * 1000).unref();
+
 const server = serve(
   { fetch: app.fetch, port, hostname: "0.0.0.0" },
   (info) => {
