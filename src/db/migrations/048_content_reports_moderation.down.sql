@@ -18,3 +18,4 @@ ALTER TABLE custom_musics DROP COLUMN moderation_at;
 ALTER TABLE custom_musics DROP COLUMN moderation_by;
 ALTER TABLE custom_musics DROP COLUMN moderation_reason;
 ALTER TABLE custom_musics DROP COLUMN moderation_state;
+DELETE FROM schema_migrations WHERE name = '048_content_reports_moderation.sql';

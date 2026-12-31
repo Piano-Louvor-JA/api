@@ -16,3 +16,4 @@ DROP INDEX IF EXISTS idx_institutions_path;
 DROP TABLE IF EXISTS institutions;
 DROP TABLE IF EXISTS institution_type_links;
 DROP TABLE IF EXISTS institution_types;
+DELETE FROM schema_migrations WHERE name = '043_institutions.sql';

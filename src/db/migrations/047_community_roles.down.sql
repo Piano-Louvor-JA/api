@@ -7,3 +7,5 @@ DROP TRIGGER IF EXISTS custom_users_is_gm_sync_ins;
 DROP INDEX IF EXISTS idx_community_roles_tenant_role;
 DROP INDEX IF EXISTS idx_community_roles_user;
 DROP TABLE IF EXISTS community_roles;
+DELETE FROM schema_migrations WHERE name = '047_community_roles.sql';
+DELETE FROM schema_migrations WHERE name = '050_is_gm_sync_seat_cap.sql';

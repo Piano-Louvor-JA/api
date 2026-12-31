@@ -241,9 +241,6 @@ describe("D17 capa do álbum (albums.id_file_image NULL-fill)", () => {
   it("T3: NÃO sobrescreve id_file_image já preenchido (ADR-11 / RF-S2)", async () => {
     const svc = await import("../../src/v1/custom/sync-admin.service.js");
     // pré-existente: álbum 1 já apontando a OUTRO file (id 1 = seed de migration)
-    const seed = new Database(env.DB_PATH!);
-    seed.exec("CREATE TABLE IF NOT EXISTS _t(x)"); // garante DB inicializável
-    seed.close();
     await runOnce(svc); // cria o DB + catálogo com a capa linkada
     const db = new Database(env.DB_PATH!);
     db.prepare(
@@ -337,9 +334,6 @@ describe("D18/D19 mirrorMedia origem/destino/allowlist/ordem", () => {
   it("T9: ORDER DESC — com cap 2, espelha os 2 de id_file maior", async () => {
     const svc = await import("../../src/v1/custom/sync-admin.service.js");
     // 3 pendentes com ids crescentes: insere 3 files manualmente antes do run
-    const db = new Database(env.DB_PATH!);
-    db.exec("CREATE TABLE IF NOT EXISTS _seed_noop(x)");
-    db.close();
     await runOnce(svc); // cria DB/migrations
     const d2 = new Database(env.DB_PATH!);
     const ids: number[] = [];
@@ -438,9 +432,6 @@ describe("SPEC v1.1.1 complemento (T2/T4/AC-F9)", () => {
 
   it("AC-F9: .ogg não é espelhada (allowlist mirrorablePath) mesmo sem cap", async () => {
     const svc = await import("../../src/v1/custom/sync-admin.service.js");
-    const db = new Database(env.DB_PATH!);
-    db.exec("CREATE TABLE IF NOT EXISTS _x(x)");
-    db.close();
     await runOnce(svc);
     const d2 = new Database(env.DB_PATH!);
     const oggUrl = `${baseUrl}/covers/${mediaPrefix}-extra.ogg`;

@@ -353,6 +353,9 @@ describe("F5-1 reports + limiar", () => {
     const { initDb, getDb: liveDb } = await import(
       "../../src/db/connection.js"
     );
+    db.prepare(`DELETE FROM schema_migrations WHERE name = ?`).run(
+      "048_content_reports_moderation.sql",
+    );
     initDb(); // reexecuta migrations (idempotência) — 048 absorve o legado
     const c = liveDb()
       .prepare(

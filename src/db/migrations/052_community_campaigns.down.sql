@@ -10,3 +10,4 @@ DROP TABLE IF EXISTS campaign_translation;
 DROP TABLE IF EXISTS campaign_asset;
 DROP INDEX IF EXISTS idx_campaign_tenant_state;
 DROP TABLE IF EXISTS campaign;
+DELETE FROM schema_migrations WHERE name = '052_community_campaigns.sql';
