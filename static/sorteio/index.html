@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#17120f">
+  <title>Sorteio · Louvor JA</title>
+  <link rel="stylesheet" href="/sorteio/assets/sorteio.css">
+</head>
+<body>
+  <main>
+    <p class="brand">Louvor <span>JA</span></p>
+    <h1 id="title" data-t="raffle"></h1>
+
+    <p id="loading" class="note" role="status" data-t="loading"></p>
+
+    <section id="notice" class="card" hidden>
+      <p id="notice-text" class="lead" role="alert"></p>
+      <button id="retry" type="button" class="secondary" data-t="retry"></button>
+    </section>
+
+    <form id="holder-form" class="card" hidden novalidate>
+      <label for="name" data-t="name"></label>
+      <input id="name" name="name" autocomplete="name" autocapitalize="words" maxlength="80" enterkeyhint="next" required>
+      <label for="phone" data-t="phone"></label>
+      <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" enterkeyhint="send" required>
+      <p class="hint" data-t="phoneHint"></p>
+      <div class="trap" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" name="website" tabindex="-1" autocomplete="off">
+      </div>
+      <p id="holder-error" class="error" role="alert" hidden></p>
+      <button type="submit" class="primary" data-t="join"></button>
+      <p class="hint" data-t="privacy"></p>
+      <p class="hint" data-t="minors"></p>
+    </form>
+
+    <section id="done" class="card" hidden>
+      <p class="ok" aria-hidden="true">✓</p>
+      <p class="lead" role="status"><strong id="done-name"></strong> <span data-t="confirmed"></span></p>
+      <ul id="companions"></ul>
+      <form id="companion-form" novalidate>
+        <h2 data-t="addTitle"></h2>
+        <p class="hint" data-t="addHint"></p>
+        <label for="companion" data-t="name"></label>
+        <input id="companion" name="companion" autocomplete="off" autocapitalize="words" maxlength="80" enterkeyhint="send" required>
+        <p id="companion-error" class="error" role="alert" hidden></p>
+        <button type="submit" class="secondary" data-t="add"></button>
+        <p id="remaining" class="hint"></p>
+      </form>
+      <p id="closed-note" class="hint" data-t="closedDone" hidden></p>
+      <button id="another" type="button" class="link" data-t="another" hidden></button>
+    </section>
+  </main>
+  <script src="/sorteio/assets/sorteio.js"></script>
+</body>
+</html>
