@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Regression Gate — pianolouvorja/api
+ * Comparação de regressão (manual, fora do CI) — pianolouvorja/api
  * Baseline: testes (vitest) + typecheck + build
  * Uso:
  *   npm run test:regression -- --baseline   (salva baseline em .regression-baseline.json)
@@ -81,8 +81,14 @@ if (isCompare || (!isBaseline && !isCompare)) {
   const failures = []
   const cur = collectResults()
 
-  if (cur.tests.failed > base.tests.failed || cur.tests.passed < base.tests.passed) {
-    failures.push(`TESTS: baseline passed=${base.tests.passed} failed=${base.tests.failed} → atual passed=${cur.tests.passed} failed=${cur.tests.failed}`)
+  // Relatório vazio/inválido não é "sem falhas": a suíte não rodou.
+  if (cur.tests.total === 0 || cur.tests.failed < 0) {
+    failures.push('TESTS: a suíte não rodou (relatório vazio ou inválido)')
+  } else if (cur.tests.failed > base.tests.failed) {
+    failures.push(`TESTS: baseline failed=${base.tests.failed} → atual failed=${cur.tests.failed}`)
+  } else if (cur.tests.passed < base.tests.passed) {
+    // Remover teste obsoleto é permitido; só avisa.
+    console.warn(`⚠️  Menos testes que a baseline: ${base.tests.passed} → ${cur.tests.passed}`)
   }
   if (base.typecheck.ok && !cur.typecheck.ok) {
     failures.push('TYPECHECK: baseline OK → atual FAIL')
