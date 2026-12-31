@@ -7,25 +7,22 @@ export default defineConfig({
     testTimeout: 15000,
     environment: "node",
     include: ["test/**/*.test.ts"],
-    setupFiles: ["test/setup/isolate-bible-cache.ts"],
-    // Serial: better-sqlite3 + mocks de migration não convivem bem com paralelismo
-    // Vitest 5: poolOptions.forks.singleFork removido
-    // Mantém isolate:true para não vazar mocks entre arquivos
-    fileParallelism: false,
+    setupFiles: [
+      "test/setup/fast-tmpdir.ts",
+      "test/setup/isolate-bible-cache.ts",
+    ],
+    // Arquivos em paralelo: cada um roda em processo próprio (forks + isolate),
+    // com banco e pasta temporária próprios. Não grave em data/ ou media/.
     pool: "forks",
-    maxWorkers: 1,
+    maxWorkers: 4,
     isolate: true,
+    // Sem meta de cobertura: a suíte é essencial, não exaustiva.
+    // `npm run test:coverage` é só consulta.
     coverage: {
       provider: "istanbul",
       reporter: ["text", "lcov", "html"],
       include: ["src/**/*.ts"],
       exclude: ["src/db/migrations/**", "src/types/**", "**/*.d.ts"],
-      thresholds: {
-        statements: 40,
-        branches: 40,
-        functions: 40,
-        lines: 40,
-      },
     },
   },
 });

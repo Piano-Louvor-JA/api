@@ -39,7 +39,7 @@ npm run start          # run compiled output
 npm run typecheck      # tsc --noEmit
 npm run lint           # biome check
 npm run test           # vitest run
-npm run test:coverage  # vitest with coverage report
+npm run test:coverage  # coverage report (informational, no target)
 npm run test:watch     # vitest in watch mode
 ```
 
