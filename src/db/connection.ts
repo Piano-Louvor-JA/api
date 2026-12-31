@@ -51,66 +51,148 @@ export function initDb(): void {
   runMigrations(db, migrationsDir);
 }
 
+/** Arquivos anteriores a este prefixo são legado: toleram replay e entram no baseline. */
+const LEGACY_BEFORE = "053";
+const TOLERATED = [
+  "duplicate column name",
+  "no such table",
+  "no such column",
+  "has no column named",
+];
+
+function applyFile(
+  db: Database.Database,
+  migrationsDir: string,
+  file: string,
+): void {
+  const sql = readFileSync(join(migrationsDir, file), "utf-8");
+  // Executar instrução por instrução: db.exec() aborta TODO o arquivo no
+  // primeiro erro (ex.: "duplicate column name" ignorado abaixo), pulando
+  // ALTERs subsequentes do mesmo arquivo — bug real que deixou a 022
+  // parcialmente aplicada (owner_id em collections mas não em musics).
+  // Parser simples que respeita comentários "--" (um ";" dentro de um
+  // comentário não divide statements).
+  const statements: string[] = [];
+  let current = "";
+  for (const rawLine of sql.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("--")) continue; // comentário inteiro fora
+    // remove comentário de fim de linha (fora de aspas simples)
+    let clean = "";
+    let inQuote = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === "'") inQuote = !inQuote;
+      if (ch === "-" && !inQuote && line[i + 1] === "-") break;
+      clean += ch;
+    }
+    current += (current ? "\n" : "") + clean;
+    if (clean.trimEnd().endsWith(";")) {
+      const stmt = current.trim().replace(/;\s*$/, "").trim();
+      if (stmt.length > 0) statements.push(stmt);
+      current = "";
+    }
+  }
+  const tail = current.trim();
+  if (tail.length > 0) statements.push(tail);
+  for (const stmt of statements) {
+    try {
+      db.exec(stmt);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (file >= LEGACY_BEFORE || !TOLERATED.some((t) => msg.includes(t))) {
+        throw e;
+      }
+    }
+  }
+}
+
+/** Tabelas, índices, triggers e colunas; SQL só dos triggers que a 050 redefine. */
+function schemaObjects(db: Database.Database): string[] {
+  const objects = db
+    .prepare(
+      `SELECT type, name, sql FROM sqlite_master
+       WHERE name NOT LIKE 'sqlite_%'
+         AND name NOT IN ('schema_migrations','_un_guard','_un_stage')`,
+    )
+    .all() as { type: string; name: string; sql: string | null }[];
+  const columns = db.prepare("SELECT name FROM pragma_table_info(?)").pluck();
+  return objects.flatMap(({ type, name, sql }) => {
+    if (type === "table") {
+      const cols = columns.all(name) as string[];
+      return [`table:${name}`, ...cols.map((c) => `column:${name}.${c}`)];
+    }
+    if (/^custom_users_is_gm_sync_(ins|upd)$/.test(name)) {
+      return [`${type}:${name}:${sql?.replace(/\s+/g, " ")}`];
+    }
+    return [`${type}:${name}`];
+  });
+}
+
+/**
+ * Banco existente sem ledger: se contém todo o schema legado, registra os
+ * arquivos legados sem executar; se falta algo, recusa (não adivinha).
+ * ponytail: comparação estrutural; não prova dados, defaults, CHECKs nem índices.
+ */
+function baselineExisting(
+  db: Database.Database,
+  migrationsDir: string,
+  files: string[],
+  register: Database.Statement,
+): void {
+  if (db.prepare("SELECT 1 FROM schema_migrations").get()) return;
+  const actual = new Set(schemaObjects(db));
+  if (actual.size === 0) return; // banco novo
+  const legacy = files.filter((f) => f < LEGACY_BEFORE);
+  const reference = new Database(":memory:");
+  try {
+    for (const file of legacy) applyFile(reference, migrationsDir, file);
+    finishNotificationsRebuild(reference);
+    const missing = schemaObjects(reference).filter((o) => !actual.has(o));
+    if (missing.length > 0) {
+      throw new Error(
+        `baseline recusado, sentinela ausente: ${missing.slice(0, 20).join(", ")} (total ${missing.length})`,
+      );
+    }
+  } finally {
+    reference.close();
+  }
+  for (const file of legacy) register.run(file);
+}
+
 /** Aplica migrations SQL (parser que respeita comentários e triggers BEGIN...END) em um Database já aberto. */
 export function runMigrations(
   db: Database.Database,
   migrationsDir: string,
 ): void {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS schema_migrations(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+  );
   const files = readdirSync(migrationsDir)
     .filter((f: string) => f.endsWith(".sql") && !f.endsWith(".down.sql"))
     .sort();
+  const applied = db.prepare("SELECT 1 FROM schema_migrations WHERE name = ?");
+  const register = db.prepare(
+    "INSERT INTO schema_migrations (name) VALUES (?)",
+  );
 
+  // IMMEDIATE: decisão, conferência e registro sob o mesmo lock (CLI concorrente).
+  db.transaction(() => {
+    baselineExisting(db, migrationsDir, files, register);
+  }).immediate();
+
+  let count = 0;
   for (const file of files) {
-    const sql = readFileSync(join(migrationsDir, file), "utf-8");
-    // Executar instrução por instrução: db.exec() aborta TODO o arquivo no
-    // primeiro erro (ex.: "duplicate column name" ignorado abaixo), pulando
-    // ALTERs subsequentes do mesmo arquivo — bug real que deixou a 022
-    // parcialmente aplicada (owner_id em collections mas não em musics).
-    // Parser simples que respeita comentários "--" (um ";" dentro de um
-    // comentário não divide statements).
-    const statements: string[] = [];
-    let current = "";
-    for (const rawLine of sql.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (line.startsWith("--")) continue; // comentário inteiro fora
-      // remove comentário de fim de linha (fora de aspas simples)
-      let clean = "";
-      let inQuote = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === "'") inQuote = !inQuote;
-        if (ch === "-" && !inQuote && line[i + 1] === "-") break;
-        clean += ch;
-      }
-      current += (current ? "\n" : "") + clean;
-      if (clean.trimEnd().endsWith(";")) {
-        const stmt = current.trim().replace(/;\s*$/, "").trim();
-        if (stmt.length > 0) statements.push(stmt);
-        current = "";
-      }
-    }
-    const tail = current.trim();
-    if (tail.length > 0) statements.push(tail);
-    for (const stmt of statements) {
-      try {
-        db!.exec(stmt);
-      } catch (e) {
-        // Ignorar erros de coluna duplicada ou tabela inexistente em migrations idempotentes
-        const msg = e instanceof Error ? e.message : String(e);
-        if (
-          !msg.includes("duplicate column name") &&
-          !msg.includes("no such table") &&
-          !msg.includes("no such column") &&
-          !msg.includes("has no column named")
-        ) {
-          throw e;
-        }
-      }
-    }
+    db.transaction(() => {
+      if (applied.get(file)) return;
+      applyFile(db, migrationsDir, file);
+      register.run(file);
+      count++;
+    }).immediate();
   }
-  finishNotificationsRebuild(db!);
+  finishNotificationsRebuild(db);
   // Migration 013 pode ser ignorada em DB novo; garantir tabela base.
-  db!.exec(`
+  db.exec(`
     CREATE TABLE IF NOT EXISTS lyrics (
       id_lyric INTEGER PRIMARY KEY AUTOINCREMENT,
       id_music INTEGER NOT NULL,
@@ -127,7 +209,7 @@ export function runMigrations(
       FOREIGN KEY (id_file_image) REFERENCES files(id_file)
     )
   `);
-  console.log(`${files.length} migrations aplicadas`);
+  console.log(`${count} migrations aplicadas`);
 }
 
 /**

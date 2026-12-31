@@ -29,6 +29,7 @@ describe("migration 046 (custom_edits catálogo)", () => {
       }
     };
     db.exec(`CREATE TABLE custom_users (id_user INTEGER PRIMARY KEY)`);
+    db.exec(`CREATE TABLE schema_migrations (name TEXT PRIMARY KEY)`);
     apply("032_custom_edits.sql");
     apply("046_custom_edits_catalog.sql");
     const after = cols(db);

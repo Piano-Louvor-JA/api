@@ -7,3 +7,4 @@ ALTER TABLE custom_edits DROP COLUMN submitted_at_ms;
 ALTER TABLE custom_edits DROP COLUMN merged_by_concilio;
 ALTER TABLE custom_edits DROP COLUMN base_hash;
 ALTER TABLE custom_edits DROP COLUMN promoted_to_catalog;
+DELETE FROM schema_migrations WHERE name = '046_custom_edits_catalog.sql';

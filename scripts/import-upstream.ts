@@ -8,9 +8,10 @@
  *      DB_PATH (default: ./data/catalog.db)
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
+import { runMigrations } from "../src/db/connection.js";
 
 const UPSTREAM = process.env.UPSTREAM_API ?? "https://api.louvorja.workers.dev";
 const DB_PATH = process.env.DB_PATH ?? "./data/catalog.db";
@@ -23,21 +24,9 @@ const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
-// Rodar migrations (com try/catch pra ALTER TABLE duplicado)
+// Rodar migrations pelo runner oficial (ledger; nunca executa *.down.sql)
 const migrationsDir = join(process.cwd(), "src", "db", "migrations");
-if (existsSync(migrationsDir)) {
-  const files = readdirSync(migrationsDir)
-    .filter((f: string) => f.endsWith(".sql"))
-    .sort();
-  for (const file of files) {
-    try {
-      db.exec(readFileSync(join(migrationsDir, file), "utf-8"));
-    } catch (e: any) {
-      if (!e.message?.includes("duplicate column name")) throw e;
-    }
-  }
-  console.log(`${files.length} migrations aplicadas`);
-}
+if (existsSync(migrationsDir)) runMigrations(db, migrationsDir);
 
 // ==============================================
 // Helpers

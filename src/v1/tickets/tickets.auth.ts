@@ -6,6 +6,7 @@
 // exercitar membership/RBAC sem credenciais Firebase.
 import type { MiddlewareHandler } from "hono";
 import { getDb } from "../../db/connection.js";
+import { getFirebaseApp } from "../custom/firebase-auth.middleware.js";
 
 export type TicketsRole = "member" | "agent" | "admin" | "global_operator";
 
@@ -24,22 +25,6 @@ export class HttpError extends Error {
   }
 }
 
-let firebaseApp: import("firebase-admin/app").App | null = null;
-
-async function getFirebaseApp(): Promise<import("firebase-admin/app").App> {
-  if (!firebaseApp) {
-    const { initializeApp, cert } = await import("firebase-admin/app");
-    const serviceAccount = JSON.parse(
-      process.env.FIREBASE_SERVICE_ACCOUNT ??
-        (() => {
-          throw new HttpError(503, "auth indisponível");
-        })(),
-    );
-    firebaseApp = initializeApp({ credential: cert(serviceAccount) });
-  }
-  return firebaseApp;
-}
-
 /** Extrai o UID de um Bearer token. Firebase ID token em produção;
  *  "uid:<uid>" somente em TICKETS_AUTH_TEST_MODE=1 (testes). */
 export async function verifyToken(token: string): Promise<string> {
@@ -47,13 +32,15 @@ export async function verifyToken(token: string): Promise<string> {
     if (token.startsWith("uid:")) return token.slice(4);
     throw new HttpError(401, "não autenticado");
   }
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+    throw new HttpError(503, "auth indisponível");
+  }
   try {
     const app = await getFirebaseApp();
     const { getAuth } = await import("firebase-admin/auth");
     const decoded = await getAuth(app).verifyIdToken(token, true);
     return decoded.uid;
-  } catch (e) {
-    if (e instanceof HttpError) throw e;
+  } catch {
     // token inválido/expirado/revogado — 401 genérico, sem detalhes internos
     throw new HttpError(401, "não autenticado");
   }
